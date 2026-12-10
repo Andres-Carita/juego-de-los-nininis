@@ -7181,6 +7181,7 @@ function pvSpawnEnt(e) {
   e.dead = false; e.ghost = false; e.hp = PV_HP; e.respT = 0;
   e.x = e.tx = p.x; e.z = e.tz = p.z; e.yaw = e.tyaw = pvFaceYaw(e.team);
   pvPlace(e, e.x, e.z, e.yaw);
+  pvAIReset(e);
 }
 /* Tu personaje: al reaparecer se aplica el arsenal pendiente (ESC) y sales en tu base con todo lleno */
 function pvSpawnMe() {
@@ -7293,7 +7294,14 @@ function pvHurtMe(d, bt, bkey) {
 function pvAIHurt(e, d, bt, bkey) {
   if (e.dead) return;
   e.hp -= d;
-  if (e.hp <= 0) pvDeath(e, bt, bkey, false);
+  if (e.hp <= 0) { pvDeath(e, bt, bkey, false); return; }
+  /* Reacción al daño: se gira hacia quien dispara y, si queda con poca vida, se retira 1-1.5 s a cobertura */
+  var src = bkey ? pvFind(bkey) : null;
+  if (e.kind === 'ai' && src && !src.dead && src.team !== e.team) {
+    if (e.tgt !== src.key) { e.tgt = src.key; e.react = rnd(0.25, 0.5); }
+    e.seenT = PV.clk || 0; e.gx = src.x; e.gz = src.z; e.vis = false;
+    if (e.hp < PV_HP * PV_AI_RETREAT_HP) { e.retreatT = rnd(1, 1.5); e.cover = pvCoverFrom(e, src.x, src.z); }
+  }
 }
 function pvFlashHit() { el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90); sfx.hit(); }
 /* El anfitrión tramita las solicitudes de impacto de los jugadores de la partida. */
@@ -7320,34 +7328,115 @@ function pvSee(ax, az, bx, bz) {
   raycaster.set(new THREE.Vector3(ax, 1.2, az), new THREE.Vector3(dx / d, 0, dz / d)); raycaster.far = d;
   return raycaster.intersectObjects(occluders, false).length === 0;
 }
-/* IA (la lleva quien manda: tú si juegas solo, o el anfitrión): busca al enemigo más cercano, se acerca, se cubre y dispara */
+/* IA (la lleva quien manda: tú si juegas solo, o el anfitrión).
+   Memoria de visión: solo elige a quien ve (sin muros); si lo pierde, va a la última posición que vio durante PV_AI_MEM s.
+   Reacción: al ver un enemigo nuevo (o al recibir un disparo de él) espera 0.25-0.5 s antes del primer disparo.
+   Fallo coherente: la dispersión crece con la distancia, el arma y lo rápido que se mueve el objetivo; el trazo acaba donde cae de verdad. */
+var PV_AI_MEM = 2.5, PV_AI_LOOK = 0.15, PV_AI_RETREAT_HP = 0.35;
+function pvAIReset(e) {
+  e.tgt = null; e.vis = false; e.seenT = -99; e.gx = e.x; e.gz = e.z; e.react = 0; e.look = rnd(0, PV_AI_LOOK);
+  e.retreatT = 0; e.cover = null; e.side = Math.random() < 0.5 ? -1 : 1; e.sideT = rnd(0.6, 1.6);
+  e.spd = 0; e._px = e.x; e._pz = e.z;
+}
+/* El enemigo más cercano que de verdad ve (pvSee). Si un compañero de equipo ya apunta a alguien, ese resta prioridad: reparto de objetivos */
+function pvNearestFoe(e) {
+  var list = [];
+  PV.ents.forEach(function (t) {
+    if (t === e || t.dead || t.team === e.team || t.ghost) return;
+    var taken = PV.ents.some(function (m) { return m !== e && m.kind === 'ai' && m.team === e.team && !m.dead && m.tgt === t.key; });
+    list.push({ t: t, s: Math.hypot(t.x - e.x, t.z - e.z) + (taken ? 6 : 0) });
+  });
+  list.sort(function (a, b) { return a.s - b.s; });
+  for (var i = 0; i < list.length; i++) if (pvSee(e.x, e.z, list[i].t.x, list[i].t.z)) return list[i].t;
+  return null;
+}
+/* Cobertura: un punto cercano que no se ve desde el atacante (detrás de un muro) o, si no hay, el más lejos de él */
+function pvCoverFrom(e, ax, az) {
+  var best = null, bs = -1e9, base = Math.random() * Math.PI * 2;
+  for (var k = 0; k < 10; k++) {
+    var a = base + k * Math.PI / 5, r = resolve(e.x + Math.cos(a) * 3.5, e.z + Math.sin(a) * 3.5, 0.45);
+    var hidden = !pvSee(ax, az, r.x, r.z);
+    var s = (hidden ? 100 : 0) + Math.hypot(r.x - ax, r.z - az) - Math.hypot(r.x - e.x, r.z - e.z) * 0.5;
+    if (s > bs) { bs = s; best = r; }
+  }
+  return best;
+}
+/* Disparo de la IA: el error angular crece con la distancia, con el arma y con la velocidad del objetivo.
+   Si el impacto cae en el cuerpo (y no hay pared por medio), cuenta el daño de siempre. El trazo termina donde impacta */
+function pvBotShot(e, t, W, dist) {
+  var mz = new THREE.Vector3(); e.gun.userData.muzzle.getWorldPosition(mz);
+  var sp = W.spread || 0.04;
+  var g = (rnd(-1, 1) + rnd(-1, 1)) / 2, g2 = (rnd(-1, 1) + rnd(-1, 1)) / 2;
+  var ang = (0.025 + sp * 0.6 + 0.025 * (t.spd || 0)) * g;
+  var dx = t.x - e.x, dz = t.z - e.z, dl = Math.hypot(dx, dz) || 0.001;
+  var lat = dist * ang, ey = 1.2 + dist * 0.04 * g2;
+  var end = new THREE.Vector3(t.x - dz / dl * lat, ey, t.z + dx / dl * lat);
+  var hit = Math.abs(lat) < 0.42 && ey > 0.05 && ey < 1.95;
+  var dir = end.clone().sub(mz), L = dir.length() || 0.001; dir.divideScalar(L);
+  raycaster.set(mz, dir); raycaster.far = L;
+  var wall = raycaster.intersectObjects(occluders, false);
+  if (wall.length) { end = wall[0].point.clone(); hit = false; }
+  pvShotFx(mz, end, e.w);
+  if (!hit) return;
+  pvApplyHit(t, PV_AI_DMG, e);
+}
 function pvAITick(dt) {
+  PV.clk = (PV.clk || 0) + dt;
+  /* Velocidad de cada personaje (para la dispersión de los disparos contra quien corre) */
+  PV.ents.forEach(function (t) {
+    if (t._px === undefined) { t._px = t.x; t._pz = t.z; t.spd = t.spd || 0; return; }
+    if (dt > 0) t.spd = Math.min(8, (t.spd || 0) * 0.6 + Math.hypot(t.x - t._px, t.z - t._pz) / dt * 0.4);
+    t._px = t.x; t._pz = t.z;
+  });
   PV.ents.forEach(function (e) {
     if (e.kind !== 'ai' || G.state !== 'playing') return;
     if (e.dead) { e.respT -= dt; if (e.respT <= 0) pvSpawnEnt(e); return; }
-    var best = null, bd = 1e9;
-    PV.ents.forEach(function (t) {
-      if (t === e || t.dead || t.team === e.team || t.ghost) return;
-      var d = Math.hypot(t.x - e.x, t.z - e.z); if (d < bd) { bd = d; best = t; }
-    });
-    if (!best) { pvPlace(e, e.x, e.z, e.yaw); return; }
-    var dx = best.x - e.x, dz = best.z - e.z, d = Math.hypot(dx, dz) || 0.001;
-    e.yaw = Math.atan2(-dx, -dz);
-    var mx = 0, mz = 0;
-    if (d > 9) { mx = dx / d; mz = dz / d; }
-    else if (d < 4) { mx = -dx / d * 0.5; mz = -dz / d * 0.5; }
-    else { mx = -dz / d * Math.sin(G.t * 1.7 + e.cd); mz = dx / d * Math.sin(G.t * 1.7 + e.cd); }
-    var st = 3.2 * dt, r = resolve(e.x + mx * st, e.z + mz * st, 0.45); e.x = r.x; e.z = r.z;
+    /* Vista: cada poco tiempo mira quién tiene delante */
+    e.look -= dt;
+    if (e.look <= 0) {
+      e.look = PV_AI_LOOK * rnd(0.8, 1.2);
+      var seen = pvNearestFoe(e);
+      e.vis = !!seen;
+      if (seen) {
+        if (seen.key !== e.tgt) { e.tgt = seen.key; e.react = rnd(0.25, 0.5); }
+        e.seenT = PV.clk; e.gx = seen.x; e.gz = seen.z;
+      }
+    }
+    var t = e.tgt ? pvFind(e.tgt) : null;
+    if (t && (t.dead || t.ghost || t.team === e.team)) { e.tgt = null; t = null; e.vis = false; }
+    if (!t || (!e.vis && PV.clk - e.seenT > PV_AI_MEM)) { e.tgt = null; t = null; e.vis = false; }
+    if (e.react > 0) e.react -= dt;
+    var W = WEAPONS[e.w] || {};
+    /* Movimiento: con el objetivo a la vista, mantiene la distancia del arma y cambia de lado al azar; sin verlo, va a donde lo vio por última vez */
+    e.sideT -= dt;
+    if (e.sideT <= 0) { e.sideT = rnd(0.6, 1.6); if (Math.random() < 0.5) e.side = -e.side; }
+    var retreat = e.retreatT > 0; if (retreat) e.retreatT -= dt;
+    var mx = 0, mz = 0, speed = 3.2;
+    var dxg = e.gx - e.x, dzg = e.gz - e.z, dg = Math.hypot(dxg, dzg) || 0.001;
+    var pref = W.range ? Math.max(2.5, W.range * 0.6) : 9;
+    if (retreat && e.cover) {
+      var cx = e.cover.x - e.x, cz = e.cover.z - e.z, cl = Math.hypot(cx, cz);
+      if (cl > 0.3) { mx = cx / cl; mz = cz / cl; speed = 3.8; }
+    } else if (t && e.vis) {
+      if (dg > pref + 1) { mx = dxg / dg; mz = dzg / dg; }
+      else if (dg < pref - 5) { mx = -dxg / dg * 0.5; mz = -dzg / dg * 0.5; }
+      else { mx = -dzg / dg * e.side * 0.8; mz = dxg / dg * e.side * 0.8; }
+    } else if (t && dg > 1.2) { mx = dxg / dg; mz = dzg / dg; }
+    else if (!t) {
+      /* Sin información: avanza despacio hacia el lado enemigo, ondulando, para encontrar a alguien */
+      var ez = PV_SPAWN[e.team === 'a' ? 'b' : 'a'], qx = ez[0] - e.x, qz = ez[1] - e.z, ql = Math.hypot(qx, qz) || 0.001;
+      if (ql > 14) { mx = qx / ql - qz / ql * e.side * 0.35; mz = qz / ql + qx / ql * e.side * 0.35; speed = 2.2; }
+    }
+    var st = speed * dt, r = resolve(e.x + mx * st, e.z + mz * st, 0.45); e.x = r.x; e.z = r.z;
+    if (t) e.yaw = Math.atan2(-dxg, -dzg); else if (mx || mz) e.yaw = Math.atan2(-mx, -mz);
     e.tx = e.x; e.tz = e.z; e.tyaw = e.yaw;
     pvPlace(e, e.x, e.z, e.yaw);
     e.cd -= dt;
-    if (e.cd <= 0 && bd < 26 && e.gun && pvSee(e.x, e.z, best.x, best.z)) {
-      e.cd = rnd(0.7, 1.2);
-      var mzPos = new THREE.Vector3(); e.gun.userData.muzzle.getWorldPosition(mzPos);
-      var end = new THREE.Vector3(best.x, 1.2, best.z);
-      pvShotFx(mzPos, end, e.w);
-      if (Math.random() < (bd < 12 ? 0.7 : 0.45)) {
-        pvApplyHit(best, PV_AI_DMG, e);
+    if (e.cd <= 0 && t && e.vis && e.react <= 0 && !retreat && e.gun) {
+      var dist = Math.hypot(t.x - e.x, t.z - e.z);
+      if (dist <= Math.min(26, W.range || 26) && pvSee(e.x, e.z, t.x, t.z)) {
+        e.cd = rnd(0.7, 1.2);
+        pvBotShot(e, t, W, dist);
       }
     }
   });
