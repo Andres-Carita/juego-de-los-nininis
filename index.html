@@ -594,7 +594,7 @@ body {
 
   <div class="hud" id="hud" hidden>
     <div class="tag tl"><span class="lab" id="hLab">Oleada</span><b id="hWave">1</b><small id="hSub"></small></div>
-    <div class="tag tr"><span class="lab">Puntos</span><b id="hScore">0</b><span class="combo" id="hCombo"></span><small id="hEurWrap" hidden>€ <span id="hEur">0</span></small></div>
+    <div class="tag tr"><span class="lab">Puntos</span><b id="hScore">0</b><span class="combo" id="hCombo"></span><small id="hRankWrap" hidden>Clasificación: <span id="hRankScore">0</span></small><small id="hEurWrap" hidden>€ <span id="hEur">0</span></small></div>
     <canvas class="minimap" id="minimap" width="320" height="320" aria-hidden="true"></canvas>
 
     <div class="radio" id="radio"><img id="radImg" alt=""><div><b id="radName"></b><span id="radTxt"></span></div></div>
@@ -780,6 +780,11 @@ body {
       <h1>PAUSA</h1>
       <p>Nadie te ha contratado todavía. Haz clic para volver a la oficina.</p>
       <p class="best" id="pauseInfo"></p>
+      <p>WASD: moverte · Ratón o flechas: apuntar · Clic izquierdo: disparar · Espacio: saltar · Mayús: correr · C: agacharte.</p>
+      <p>R: recargar · 1/2/3 o rueda: cambiar de arma · I: inspeccionar · P: pausar o seguir · L: pantalla completa · N: mapa · M: sonido.</p>
+      <p>Zombies: E para comprar en cajas y máquinas · Mantén F para sanar a un aliado caído y G para reparar barricadas.</p>
+      <p>Habilidades: Z escudo · X señuelo · V ráfaga · Q habilidad del personaje en cooperativo.</p>
+      <p>El Nivel de nini es tu vida. Si llega a 0, te contratan.</p>
       <label class="sens" for="sensB"><span>Sensibilidad</span><input type="range" id="sensB" min="1" max="100" step="1" value="40"><b id="sensBv">40</b></label>
       <label class="sens" for="smB"><span>Suavizado</span><input type="range" id="smB" min="0" max="10" step="1" value="3"><b id="smBv">3</b></label>
       <label class="sens chk" for="invB"><input type="checkbox" id="invB"><span>Invertir eje vertical</span></label>
@@ -1510,7 +1515,7 @@ var UPGRADES = [
 
 /* ---------------- Estado ---------------- */
 var G = { state: 'menu', mode: 'story', phase: 0, wip: 1, euros: 0, euroSnap: 0, scoreSnap: 0, killSnap: 0,
-  hp: 100, maxHp: 100, score: 0, kills: 0, wave: 0, wcur: 'grapadora', ammoMap: {}, pool: 40, bambu: 0, perks: {}, pap: {}, owned: { grapadora: 1, punos: 1 }, lastW: {}, punchT: 0, upg: { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 },
+  hp: 100, maxHp: 100, score: 0, points: 0, kills: 0, wave: 0, wcur: 'grapadora', ammoMap: {}, pool: 40, bambu: 0, perks: {}, pap: {}, owned: { grapadora: 1, punos: 1 }, lastW: {}, punchT: 0, upg: { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 },
   reload: 0, reloadT: 1, fireCd: 0, rapid: 0, shield: 0, regenCd: 0, regenOn: false, combo: 0, comboT: 0, toSpawn: [], spawnT: 0, waveDone: false, waveBreak: 0,
   enemies: [], hazards: [], pickups: [], fx: [], tracers: [], proj: [], eproj: [], radioAt: -99, hurtT: 0, shake: 0, recoil: 0, flash: 0, t: 0, lowWarn: false };
 var P = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, lookVx: 0, lookVy: 0, swayX: 0, swayY: 0, onGround: true, bob: 0, bobAmp: 0 };
@@ -2981,16 +2986,16 @@ function publishScore(st) {
 /* ---------------- Mapas ---------------- */
 var CUR = null, CURM = null, CURID = 0, sunL = null, pLights = [], MAPS = [], GEOC = {}, MATC = {}, GLOWC = {};
 function roundIdx() { return G.mode === 'story' ? G.phase * ROUNDS + (G.wip || 1) : (G.wave || 1); }
-/* Nivel de dificultad equivalente: en la historia sube 2 por etapa y un poco con cada ronda */
-function lvl() { return G.mode === 'story' ? G.phase * 2 + Math.ceil((G.wip || 1) / 4) : (((G.wave || 1) - 1) % 8) + 1; }
+/* La historia escala dentro de cada fase. En Zombies, cada ciclo de ocho rondas parte un poco más alto. */
+function difficultyLevel() {
+  if (G.mode === 'story') return 1 + G.phase * 0.5 + ((G.wip || 1) - 1) * 0.6;
+  var r = roundIdx() - 1;
+  return 1 + (r % 8) + 2 * Math.floor(r / 8);
+}
 /* La dificultad sube sola con la ronda: más vida, más velocidad, más enemigos y más ritmo */
 function DF() {
-  var r = roundIdx(), L;
-  /* Historia: cada fase empieza con pocos enemigos y sube dentro de la fase */
-  if (G.mode === 'story') L = G.phase * 0.5 + ((G.wip || 1) - 1) * 0.6;
-  /* Zombies: cada mapa (8 rondas) empieza suave y sube; el ciclo siguiente parte un poco más alto */
-  else L = ((r - 1) % 8) + 2 * Math.floor((r - 1) / 8);
-  return { hp: (1 + 0.07 * L) * branchMul(), spd: Math.min(1.45, 1 + 0.025 * L), cnt: Math.min(2.2, 1 + 0.05 * L) * branchMul(), rate: Math.min(1.8, 1 + 0.03 * L), drop: Math.max(0.55, 1 - 0.03 * L), score: 1, eur: 1 };
+  var L = difficultyLevel() - 1;
+  return { hp: (1 + 0.07 * L) * branchMul(), spd: Math.min(1.45, 1 + 0.025 * L), cnt: Math.min(2.2, 1 + 0.05 * L) * branchMul(), rate: Math.min(1.8, 1 + 0.03 * L), drop: Math.max(0.55, 1 - 0.03 * L) };
 }
 function BG(w, h, d) { var k = w + '|' + h + '|' + d; return GEOC[k] || (GEOC[k] = new THREE.BoxGeometry(w, h, d)); }
 function LM(c) { return MATC['l' + c] || (MATC['l' + c] = new THREE.MeshLambertMaterial({ color: c })); }
@@ -4127,7 +4132,10 @@ function updateHud() {
   setText('lab', el.lab, story ? 'Fase' : 'Oleada');
   setText('wave', el.wave, String(story ? G.phase + 1 : G.wave));
   setText('sub', el.sub, story ? 'Ronda ' + G.wip + '/' + ROUNDS + ' · Rechazadas: ' + G.kills : 'Rechazadas: ' + G.kills);
-  setText('score', $('hScore'), String(G.score));
+  var zombies = G.mode === 'survival' && !G.pvp;
+  setText('score', el.score, String(zombies ? G.points : G.score));
+  $('hRankWrap').hidden = !zombies;
+  if (zombies) setText('rankScore', $('hRankScore'), String(G.score));
   setText('combo', el.combo, G.combo > 1 ? 'x' + G.combo + ' COMBO' : '');
   el.eurWrap.hidden = !story; if (story) setText('eur', el.eur, String(G.euros));
   var pn = nameMem.trim(); setText('pname', el.pName, pn); el.pName.hidden = !pn;
@@ -4227,7 +4235,7 @@ function spawnEnemy(kind, x, z) {
   g.add(paper); g.add(sh);
   if (T.boss) { var aura = new THREE.Sprite(auraMat); aura.scale.set(T.w * 2.4, T.h * 1.7, 1); aura.position.set(0, T.h / 2 + 0.35, -0.3); g.add(aura); }
   g.position.set(x, 0, z); g.scale.setScalar(0.01); scene.add(g);
-  var dfc = DF(), hs = (T.boss ? 1 : 1 + 0.05 * Math.max(0, lvl() - 3)) * dfc.hp, ss = (1 + Math.min(0.3, 0.02 * lvl())) * dfc.spd;
+  var dfc = DF(), level = difficultyLevel(), hs = (T.boss ? 1 : 1 + 0.05 * Math.max(0, level - 3)) * dfc.hp, ss = (1 + Math.min(0.3, 0.02 * level)) * dfc.spd;
   var e = { id: ++NG.eid, kind: kind, T: T, g: g, paper: paper, mat: mat, x: x, z: z, hp: T.hp * hs, maxHp: T.hp * hs, atk: 0.5, flash: 0, age: 0, phase: rnd(0, 6), speed: T.speed * rnd(0.9, 1.12) * ss * (G.mode === 'survival' ? evSpeed : 1), bossT: 5,
     tint: 0xffffff, st: '', stT: 0, cd: rnd(1.2, 2.8) + ((kind === 'cazatalentos' || kind === 'agencia') ? 2 : 0), dir: Math.random() < 0.5 ? 1 : -1, dirT: rnd(1, 3), ax: 0, az: 0, hit: false, fuse: 0, boost: 0, shotT: rnd(2.5, 4) };
   paper.userData.enemy = e; G.enemies.push(e); introEnemy(kind); tmpV.set(x, 0.4, z); sparkBurst(tmpV, sparkMat, 6, 2.2, 1); return e;
@@ -4258,6 +4266,10 @@ function damageEnemy(e, d, byAlly) {
   if (!byAlly) { el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90); }
   if (e.hp <= 0) killEnemy(e, byAlly); else if (d >= 0.9 && !byAlly) sfx.hit();
 }
+function awardPoints(points) {
+  G.score += points;
+  if (G.mode === 'survival') G.points += points;
+}
 function killEnemy(e, byAlly) {
   var T = e.T;
   burst(e.x, T.h / 2 + 0.35, e.z, T.boss ? 70 : (e.kind === 'requisito' ? 14 : 26), T.boss);
@@ -4267,7 +4279,8 @@ function killEnemy(e, byAlly) {
   removeEnemy(e);
   G.kills++; G.combo = G.comboT > 0 ? Math.min(5, G.combo + 1) : 1; G.comboT = 2.5;
   if (G.kills === 1) unlockAch('primera'); if (G.kills >= 50) unlockAch('cincuenta');
-  G.score += Math.round(T.score * G.combo * DF().score); if (G.mode === 'story') G.euros += Math.round(T.eur * DF().eur);
+  awardPoints(Math.round(T.score * G.combo));
+  if (G.mode === 'story') G.euros += T.eur;
   sfx.kill(); stampFx();
   if (byAlly === true) { ally.kills++; if (ally.kills >= 25) unlockAch('lefal'); if (ally.kills % 7 === 0) radio(L('aliado', pick(ALLY_LINES))); }
   if (T.boss) { dropPickup('pizza', e.x - 1, e.z); dropPickup('subsidio', e.x + 1, e.z); }
@@ -4446,7 +4459,7 @@ function facturaBoom(e) {
 }
 function agencySummon(e) {
   if (G.enemies.length > 22) return;
-  var n = lvl() >= 7 ? 3 : 2;
+  var n = difficultyLevel() >= 7 ? 3 : 2;
   for (var k = 0; k < n; k++) {
     var a = rnd(0, 6.283), o = resolve(e.x + Math.cos(a) * 2.2, e.z + Math.sin(a) * 2.2, 0.7);
     spawnEnemy(k === 2 ? 'requisito' : 'solicitud', o.x, o.z);
@@ -4544,7 +4557,7 @@ function enemyMove(e, dt, dx, dz, d) {
       e.cd -= dt;
       if (e.age > 0.6) {
         if (e.cd < 0.5 && e.cd > 0) e.tint = 0xffe27a;
-        if (e.cd <= 0) { shootAtPlayer(e, rnd(-0.05, 0.05), T.dmg, 11); sfx.efire(); e.cd = rnd(2.0, 3.0) * Math.max(0.55, 1 - 0.04 * lvl()); }
+        if (e.cd <= 0) { shootAtPlayer(e, rnd(-0.05, 0.05), T.dmg, 11); sfx.efire(); e.cd = rnd(2.0, 3.0) * Math.max(0.55, 1 - 0.04 * difficultyLevel()); }
       }
       break; }
     case 'reunion': {
@@ -4593,7 +4606,7 @@ function enemyMove(e, dt, dx, dz, d) {
       if (d > 14) enemyStep(e, dt, nx, nz, sp); else if (d < 8) enemyStep(e, dt, -nx, -nz, sp);
       e.cd -= dt;
       if (e.cd < 0.7 && e.cd > 0) e.tint = 0xa8ffb8;
-      if (e.cd <= 0 && e.age > 0.5) { agencySummon(e); e.cd = Math.max(4.5, 8 - lvl() * 0.2); }
+      if (e.cd <= 0 && e.age > 0.5) { agencySummon(e); e.cd = Math.max(4.5, 8 - difficultyLevel() * 0.2); }
       break; }
     case 'becario': {
       /* Da vueltas a media distancia y dispara ráfagas de tres disparos */
@@ -4604,7 +4617,7 @@ function enemyMove(e, dt, dx, dz, d) {
       if (e.burstN > 0) { e.bT -= dt; if (e.bT <= 0) { shootAtPlayer(e, rnd(-0.06, 0.06), T.dmg, 14); sfx.efire(); e.burstN--; e.bT = 0.16; } }
       else if (e.age > 0.6) {
         e.cd -= dt; if (e.cd < 0.4 && e.cd > 0) e.tint = 0xffe27a;
-        if (e.cd <= 0) { e.burstN = 3; e.bT = 0; e.cd = rnd(2.4, 3.4) * Math.max(0.6, 1 - 0.03 * lvl()); }
+        if (e.cd <= 0) { e.burstN = 3; e.bT = 0; e.cd = rnd(2.4, 3.4) * Math.max(0.6, 1 - 0.03 * difficultyLevel()); }
       }
       break; }
     case 'auditor': {
@@ -4612,14 +4625,14 @@ function enemyMove(e, dt, dx, dz, d) {
       if (d > 3) enemyStep(e, dt, nx, nz, sp);
       e.cd -= dt;
       if (e.cd < 0.7 && e.cd > 0) e.tint = 0xffa060;
-      if (e.cd <= 0 && e.age > 0.5) { ringShot(e, 10, T.dmg, 6); sfx.efire(); e.cd = Math.max(2.6, 4.2 - 0.1 * lvl()); }
+      if (e.cd <= 0 && e.age > 0.5) { ringShot(e, 10, T.dmg, 6); sfx.efire(); e.cd = Math.max(2.6, 4.2 - 0.1 * difficultyLevel()); }
       break; }
     case 'mensajero': {
       /* Mantiene distancia y lanza bombas en parábola que explotan al caer */
       if (d > 10) enemyStep(e, dt, nx, nz, sp); else if (d < 6) enemyStep(e, dt, -nx, -nz, sp); else enemyStep(e, dt, nz, -nx, sp * 0.6);
       e.cd -= dt;
       if (e.cd < 0.6 && e.cd > 0) e.tint = 0xff8a8a;
-      if (e.cd <= 0 && e.age > 0.5) { lobShot(e, T.dmg); sfx.efire(); e.cd = rnd(2.2, 3.0) * Math.max(0.6, 1 - 0.03 * lvl()); }
+      if (e.cd <= 0 && e.age > 0.5) { lobShot(e, T.dmg); sfx.efire(); e.cd = rnd(2.2, 3.0) * Math.max(0.6, 1 - 0.03 * difficultyLevel()); }
       break; }
     case 'mosca': {
       /* Errática: cambia de dirección cada poco */
@@ -5865,7 +5878,8 @@ function startPhaseWave() {
   for (i = 0; i < (c.fac || 0); i++) q.push('factura');
   for (i = 0; i < (c.caz || 0); i++) q.push('cazatalentos');
   for (i = 0; i < (c.age || 0); i++) q.push('agencia');
-  var nk2 = newKinds(lvl()); Object.keys(nk2).forEach(function (kind) { for (var m3 = 0; m3 < nk2[kind]; m3++) q.push(kind); });
+  /* Conserva la aparición de tipos de enemigos por fase y ronda. */
+  var nk2 = newKinds(G.phase * 2 + Math.ceil(G.wip / 4)); Object.keys(nk2).forEach(function (kind) { for (var m3 = 0; m3 < nk2[kind]; m3++) q.push(kind); });
   shuffle(q); q = scaleQ(q); if (c.boss) q.splice(Math.floor(q.length / 2), 0, c.boss);
   G.wave = roundIdx(); G.toSpawn = q; G.spawnT = 1.8; G.waveDone = false; G.waveBreak = 0;
   banner(G.wip === 1 ? ph.name : (last ? 'RONDA FINAL' : 'RONDA ' + G.wip), 'Fase ' + (G.phase + 1) + ' · ronda ' + G.wip + ' de ' + ROUNDS); sfx.wave();
@@ -5878,7 +5892,7 @@ function updateWaves(dt) {
   var story = G.mode === 'story';
   if (G.toSpawn.length) {
     G.spawnT -= dt;
-    if (G.spawnT <= 0 && G.enemies.length < 26) { spawnAtEdge(G.toSpawn.shift()); G.spawnT = Math.max(0.25, (1.1 - lvl() * 0.07) / DF().rate); }
+    if (G.spawnT <= 0 && G.enemies.length < 26) { spawnAtEdge(G.toSpawn.shift()); G.spawnT = Math.max(0.25, (1.1 - difficultyLevel() * 0.07) / DF().rate); }
   } else if (!G.enemies.length && !G.waveDone) {
     G.waveDone = true;
     if (story) {
@@ -5886,7 +5900,7 @@ function updateWaves(dt) {
       if (G.wip >= ROUNDS) { G.waveBreak = 2.8; banner('FASE COMPLETADA', '+115 € de bonificación'); }
       else { G.waveBreak = 3; banner('RONDA ' + G.wip + ' RECHAZADA', '+15 € · recoge la pizza'); var a = rnd(0, 6.283); dropPickup('pizza', P.x + Math.cos(a) * 3, P.z + Math.sin(a) * 3); }
     } else {
-      G.waveBreak = 4; G.score += G.wave * 50;
+      G.waveBreak = 4; awardPoints(G.wave * 50);
       banner((G.mode === 'survival' ? 'CONTRATOS ' : '') + 'OLEADA ' + G.wave + ' RECHAZADA', '+' + (G.wave * 50) + ' puntos · recoge la pizza');
       var b = rnd(0, 6.283); dropPickup('pizza', P.x + Math.cos(b) * 5, P.z + Math.sin(b) * 5);
     }
@@ -6118,16 +6132,16 @@ function netOnReq(msg) {
   } else if (d.t === 'box') {
     var bk = BOXK.indexOf(d.bt) >= 0 ? d.bt : null; if (!bk) return;
     var bt = BOXT[bk];
-    if (G.score < bt.cost) { netGrantTo(msg.peer, { err: 'CAJA DE ' + bt.name + ' · OS FALTAN PUNTOS (' + bt.cost + ')' }); return; }
-    G.score -= bt.cost;
+    if (G.points < bt.cost) { netGrantTo(msg.peer, { err: 'CAJA DE ' + bt.name + ' · OS FALTAN PUNTOS (' + bt.cost + ')' }); return; }
+    G.points -= bt.cost;
     var k = boxRoll(bt.cat, d.cur);
     moveBoxTo(bk, nextBoxSpot(bk)); netGrantTo(msg.peer, { w: k });
   } else if (d.t === 'perk') {
     var m = PERKM.filter(function (x) { return x.k === d.k; })[0]; if (!m) return;
     var plv = d.lv | 0, pcost = m.k === 'pap' ? papCost(plv) : m.cost;
     if (m.k === 'pap' && (plv < 1 || plv > papLevel())) { netGrantTo(msg.peer, { err: 'CAJA · ESE NIVEL AÚN NO ESTÁ' }); return; }
-    if (G.score < pcost) { netGrantTo(msg.peer, { err: m.name + ' · OS FALTAN PUNTOS (' + pcost + ')' }); return; }
-    G.score -= pcost; netGrantTo(msg.peer, { perk: m.k, w: WEAPONS[d.w] ? d.w : 'grapadora', lv: plv });
+    if (G.points < pcost) { netGrantTo(msg.peer, { err: m.name + ' · OS FALTAN PUNTOS (' + pcost + ')' }); return; }
+    G.points -= pcost; netGrantTo(msg.peer, { perk: m.k, w: WEAPONS[d.w] ? d.w : 'grapadora', lv: plv });
   } else if (d.t === 'ab' && (d.k === 'escudo' || d.k === 'senuelo')) {
     var o = resolve(+d.x || 0, +d.z || 0, 0.5); useAbility(d.k, true, { x: o.x, z: o.z });
   } else if (d.t === 'fx' && NETFX[d.k] && NG.claimed[d.k] === msg.peer) {
@@ -6162,7 +6176,7 @@ function netUseBox() {
 
 /* ---- Estado: anfitrión → todos ---- */
 function netSendSnap() {
-  var s = { w: G.wave, sc: G.score, k: G.kills, e: [], a: [], p: [], pk: [], h: NG.hurtBuf, br: BARRI.map(function (b) { return Math.ceil(b.hp); }) };
+  var s = { w: G.wave, sc: G.score, pt: G.points, k: G.kills, e: [], a: [], p: [], pk: [], h: NG.hurtBuf, br: BARRI.map(function (b) { return Math.ceil(b.hp); }) };
   NG.hurtBuf = {};
   BOXK.forEach(function (k) { var b = BOXES[k]; if (b && b.g.visible) s[k === 'principal' ? 'bx' : 'bs'] = [r1(b.g.position.x), r1(b.g.position.z)]; });
   G.enemies.forEach(function (e) { s.e.push([e.id, e.kind, r1(e.x), r1(e.z), Math.max(1, Math.round(e.hp / e.maxHp * 100)), e.tint !== 0xffffff ? 1 : 0]); });
@@ -6179,7 +6193,7 @@ function netSendSnap() {
 function netOnSnap(msg) {
   if (msg.sameTab || NG.host || !G.online || msg.peer !== NG.hostPeer || G.state !== 'playing') return;
   var d = msg.data || {}, seen = {};
-  if (d.w) G.wave = d.w | 0; G.score = d.sc | 0; G.kills = d.k | 0;
+  if (d.w) G.wave = d.w | 0; G.score = d.sc | 0; G.points = d.pt == null ? G.score : d.pt | 0; G.kills = d.k | 0;
   (Array.isArray(d.e) ? d.e : []).forEach(function (r) {
     var id = r[0], k = r[1]; if (!TYPES[k] || typeof id !== 'number') return; seen[id] = 1;
     var e = NG.ens[id];
@@ -6613,13 +6627,13 @@ function buyPerk(m) {
     if (G.wcur === 'punos') return; /* Los puños no entran en la máquina */
     var nx = papNext(G.wcur);
     if (nx.err) { toast(nx.err); sfx.empty(); return; }
-    if (G.score < nx.cost) { toast('MEJORA · NECESITAS ' + nx.cost + ' PUNTOS'); sfx.empty(); return; }
-    G.score -= nx.cost; G.pap[G.wcur] = nx.lv; sfx.pickup(); papToast(G.wcur); applyGunLook(guns[G.wcur]); renderWList();
+    if (G.points < nx.cost) { toast('MEJORA · NECESITAS ' + nx.cost + ' PUNTOS'); sfx.empty(); return; }
+    G.points -= nx.cost; G.pap[G.wcur] = nx.lv; sfx.pickup(); papToast(G.wcur); applyGunLook(guns[G.wcur]); renderWList();
     return;
   }
   if (G.perks[m.k]) { toast('YA TIENES ' + m.name); sfx.empty(); return; }
-  if (G.score < m.cost) { toast(m.name + ' · NECESITAS ' + m.cost + ' PUNTOS'); sfx.empty(); return; }
-  G.score -= m.cost; G.perks[m.k] = true; sfx.pickup();
+  if (G.points < m.cost) { toast(m.name + ' · NECESITAS ' + m.cost + ' PUNTOS'); sfx.empty(); return; }
+  G.points -= m.cost; G.perks[m.k] = true; sfx.pickup();
   if (m.k === 'vida') { applyStats(); G.hp = G.maxHp; }
   toast('PERK · ' + m.name);
 }
@@ -6629,8 +6643,8 @@ function useBox() {
   var bk = nearBox();
   if (bk) {
     var bt = BOXT[bk];
-    if (G.score < bt.cost) { toast('CAJA DE ' + bt.name + ' · NECESITAS ' + bt.cost + ' PUNTOS'); sfx.empty(); return; }
-    G.score -= bt.cost;
+    if (G.points < bt.cost) { toast('CAJA DE ' + bt.name + ' · NECESITAS ' + bt.cost + ' PUNTOS'); sfx.empty(); return; }
+    G.points -= bt.cost;
     var k = boxRoll(bt.cat, G.wcur);
     G.owned[k] = 1; refillWeapon(k); trySelect(k); sfx.pickup();
     toast('CAJA · ' + WEAPONS[k].name.toUpperCase());
@@ -6651,7 +6665,7 @@ function startSurvival() {
   initAudio(); startMusic(); clearWorld();
   G.perks = {}; G.pap = {}; papSeen = 0; papKey = '';
   seenKinds = {}; G.mode = 'survival'; G.bambu = 0; G.owned = startOwned(null); G.wcur = 'grapadora'; G.lastW = {}; G.upg = { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 }; G.euros = 0;
-  applyStats(); initAmmo(); resetPlayerState(); G.score = 0; G.kills = 0; G.phase = 0;
+  applyStats(); initAmmo(); resetPlayerState(); G.score = 0; G.points = 0; G.kills = 0; G.phase = 0;
   applyTheme(0); G.state = 'playing'; selectGun('grapadora'); showOnly(''); $('hud').hidden = false;
   loadZombieMap(1);
   startWave(1); requestLock(); toast('ZOMBIES · Dos cajas de armas en el mapa · E para comprar');
