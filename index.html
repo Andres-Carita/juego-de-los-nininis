@@ -4280,6 +4280,20 @@ function buildWorld() {
   flashSprite.scale.set(0.34, 0.34, 1); flashSprite.renderOrder = 1100; flashSprite.visible = false;
   flashLight = new THREE.PointLight(0xffc060, 0, 9);
 
+  WM.drawFlash = flashSprite.clone();
+  WM.drawFlash.material = flashSprite.material.clone();
+  WM.drawFlash.material.color.setHex(0x85e6ff);
+  WM.drawFlash.position.set(0, 0.06, -0.08);
+  WM.reloadPack = new THREE.Group();
+  var pack = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.17, 0.09),
+    new THREE.MeshLambertMaterial({ color: 0x354352, emissive: 0x18202a }));
+  var cap = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.039, 0.104),
+    new THREE.MeshBasicMaterial({ color: 0xffc458 }));
+  cap.position.y = -0.067;
+  pack.renderOrder = cap.renderOrder = 1090;
+  WM.reloadPack.add(pack, cap);
+  WM.reloadPack.visible = false;
+
   buildDust(); buildLightPool();
   buildAlly(); buildMates();
   buildMaps();
@@ -4295,6 +4309,9 @@ function selectGun(k) {
   /* El arma anterior sale desde la pose que tenía (si se inspeccionaba o se recargaba, desde ahí; el giro se lleva a su vuelta más corta) */
   if (prev && prev !== next) { if (G.state === 'playing' && prev.visible) WM.holster = { g: prev, t: 0, p: [prev.position.x, prev.position.y, prev.position.z], r: [prev.rotation.x, prev.rotation.y - TAU * Math.round(prev.rotation.y / TAU), prev.rotation.z] }; else prev.visible = false; }
   WM.raise = G.state === 'playing' ? 1 : 0;
+  WM.drawFlash.visible = WM.reloadPack.visible = false;
+  next.add(WM.drawFlash, WM.reloadPack);
+  if (prev !== next) G.recoil = 0;
   clearFlash(); G.reload = 0;
   G.wcur = k; var g = next; g.visible = (G.state !== 'menu');
   curMuzzle = g.userData.muzzle; curMuzzle.add(flashSprite); curMuzzle.add(flashLight);
@@ -5173,8 +5190,14 @@ function updatePickups(dt) {
 /* ---------------- Disparo y proyectiles ---------------- */
 var raycaster = new THREE.Raycaster();
 var tmpV = new THREE.Vector3(), tmpD = new THREE.Vector3(), tmpC = new THREE.Vector3(), xa = new THREE.Vector3(), ya = new THREE.Vector3(), za = new THREE.Vector3(), fwd = new THREE.Vector3(), tgt = new THREE.Vector3(), dirv = new THREE.Vector3();
+function weaponMotion(k) {
+  var type = WEX[k].type;
+  if (type === 'explosive' && catOf(k) === 'principal') return 'lanzador';
+  if (type === 'pellets' || type === 'spray') return type;
+  return type === 'hitscan' && catOf(k) === 'secundaria' ? 'pistola' : 'normal';
+}
 function startReload() {
-  if (WEAPONS[G.wcur].type === 'melee') return;
+  if (WEX[G.wcur].type === 'melee') return;
   if (G.wcur === 'bao') {
     if (G.ammoMap.bao >= magSize('bao')) return;
     if (G.bambu <= 0) { toast('BAO TIENE HAMBRE · RECOGE BAMBÚ', true); sfx.empty(); return; }
@@ -5183,7 +5206,10 @@ function startReload() {
   if (G.reload > 0 || G.ammoMap[G.wcur] >= magSize(G.wcur)) return;
   /* Sin reserva, R avisa y no hace nada */
   if (!(G.pool > 0)) { toast('SIN RESERVA · NO QUEDAN BALAS', true); sfx.empty(); return; }
-  G.reloadT = reloadTime(); G.reload = G.reloadT; sfx.reload(G.reloadT);
+  G.reloadT = reloadTime(); G.reload = G.reloadT;
+  /* Oculta el brillo de cambio si se empieza a recargar durante la subida. */
+  WM.drawFlash.visible = false;
+  sfx.reload(G.reloadT);
 }
 /* Disparar con el cargador vacío: clic seco. Recarga si hay reserva; si no, avisa */
 function emptyClick() {
@@ -7265,16 +7291,29 @@ function updateWeapon(dt) {
   var g = guns[G.wcur], b = g.userData.base, kk = g.userData.kick || 1, sprint = !!(keys.ShiftLeft || keys.ShiftRight);
   animGunFx(g, dt);
   /* Retroceso: cada disparo empuja (G.recoil = 1) y vuelve en un tiempo según la cadencia; las armas lentas dan un golpe más largo */
-  G.recoil = Math.max(0, G.recoil - dt / clamp(WEX[G.wcur].rate * 0.6, 0.08, 0.35));
+  var motion = weaponMotion(G.wcur), launcher = motion === 'lanzador', pellets = motion === 'pellets';
+  var spray = motion === 'spray', pistol = motion === 'pistola';
+  var rate = WEX[G.wcur].rate;
+  var recovery = launcher ? clamp(rate * 0.74, 0.62, 0.85)
+    : pellets ? clamp(rate * 0.8, 0.26, 0.48) : clamp(rate * 0.6, 0.08, 0.35);
+  G.recoil = Math.max(0, G.recoil - dt / recovery);
+  var kick = G.recoil * G.recoil;
+  var pumpTime = (1 - G.recoil - 0.15) / 0.68;
+  var pump = pellets ? Math.sin(Math.PI * clamp(pumpTime, 0, 1)) : 0;
   /* Golpe de los puños: de 0 a 1 y de vuelta a 0 en unos 0,25 s */
   if (G.punchT > 0) G.punchT = Math.max(0, G.punchT - dt * 4);
   var pk = G.punchT > 0 ? Math.sin((1 - G.punchT) * Math.PI) : 0;
-  /* Recarga: el arma baja, se recarga con dos toques en el centro y vuelve */
+  /* La recarga conserva el tiempo real del arma y sus mejoras. */
   var rl = G.reload > 0 ? 1 - G.reload / G.reloadT : 0, low = reloadDip(rl);
   var tap = G.reload > 0 && rl > 0.25 && rl < 0.75 ? Math.sin((rl - 0.25) / 0.5 * Math.PI * 4) : 0;
-  /* Cambio de arma: la nueva sube desde abajo en unos 0,24 s (1 = abajo) */
-  WM.raise = Math.max(0, WM.raise - dt / 0.24);
-  var raise = ease(WM.raise);
+  /* Al subir, el arma gira y el reflejo cruza el cuerpo del modelo. */
+  WM.raise = Math.max(0, WM.raise - dt / (launcher ? 0.52 : spray ? 0.37 : 0.32));
+  var raise = ease(WM.raise), drawTurn = Math.sin(Math.PI * WM.raise);
+  var glint = Math.max(0, 1 - Math.abs(WM.raise - 0.32) / 0.26);
+  WM.drawFlash.visible = glint > 0 && G.reload <= 0;
+  WM.drawFlash.material.opacity = glint * 0.9;
+  WM.drawFlash.scale.set(0.34 * glint + 0.06, 0.12 * glint + 0.03, 1);
+  WM.drawFlash.material.rotation = 0.5 - drawTurn * 1.2;
   G.bounce = Math.max(0, (G.bounce || 0) - dt * 5);
   var ri = RARITY_ORDER.indexOf(WEAPONS[G.wcur].rarity || 'comun');
   /* Balanceo del arma: sigue el giro con un ligero retraso */
@@ -7286,15 +7325,60 @@ function updateWeapon(dt) {
   bb.y += (-Math.abs(Math.sin(P.bob)) * 0.013 * amp - bb.y) * fk;
   bb.r += (Math.sin(P.bob * 0.5) * 0.035 * amp - bb.r) * fk;
   bb.p += (Math.abs(Math.sin(P.bob)) * 0.02 * amp - bb.p) * fk;
-  var jit = (G.wcur === 'trituradora' || G.wcur === 'taladro') && G.fireCd > 0 ? Math.sin(G.t * 60) * 0.006 : 0;
+  var jit = spray ? Math.sin(G.t * 77) * G.recoil : 0;
+  var tremor = spray ? Math.cos(G.t * 93) * G.recoil : 0;
   /* Inspección: INS.k va de 0 (pose normal) a 1 (en el centro, girando) */
   INS.k += ((INS.on ? 1 : 0) - INS.k) * (1 - Math.exp(-dt * (INS.on ? 8 : 12)));
   if (INS.on) { INS.t += dt; INS.yaw += dt * 0.9; if (INS.t >= INS.dur) endInspect(); }
   /* En pantalla vertical el campo de visión es estrecho: el arma se acerca al centro para no salirse del encuadre */
   var lat = clamp(camera.aspect, 0.42, 1);
-  var nx = b[0] * lat + bb.x - swx * 0.12 + jit, ny = b[1] + bb.y + swy * 0.08 - 0.22 * low - 0.28 * raise + tap * 0.012 * low + (ri >= 3 ? Math.sin(G.t * 2.2) * 0.012 * (1 - INS.k) : 0) - 0.08 * Math.sin((1 - G.bounce) * Math.PI) * G.bounce;
-  var nz = b[2] + G.recoil * 0.07 * kk * (1 + 0.3 * ri) - pk * 0.22 + 0.05 * low;
-  var nrx = G.recoil * 0.12 * kk - 0.75 * low - 0.6 * raise - pk * 0.7 + swy * 0.5 + bb.p + tap * 0.06 * low, nry = 0.04 + swx * 0.6, nrz = 0.35 * low + 0.3 * raise + swx * 0.4 + bb.r + (G.reload > 0 ? Math.sin(rl * Math.PI) * 0.12 : 0) + (G.reload > 0 && ri >= 2 ? Math.sin(rl * Math.PI * 2) * 0.35 * (ri - 1) : 0);
+  var nx = b[0] * lat + bb.x - swx * 0.12 + jit * 0.035;
+  var ny = b[1] + bb.y + swy * 0.08 - 0.28 * raise + tremor * 0.026
+    + (ri >= 3 ? Math.sin(G.t * 2.2) * 0.012 * (1 - INS.k) : 0)
+    - 0.08 * Math.sin((1 - G.bounce) * Math.PI) * G.bounce;
+  var nz = b[2] - pk * 0.22;
+  var nrx = -0.6 * raise - pk * 0.7 + swy * 0.5 + bb.p;
+  var nry = 0.04 + swx * 0.6 + drawTurn * (launcher ? 0.28 : -0.46);
+  var nrz = swx * 0.4 + bb.r + drawTurn * (pistol ? 0.85 : spray ? -0.55 : 0.42);
+
+  if (launcher) {
+    /* Cerca del hombro: golpe pesado hacia atrás y vuelta lenta. */
+    nx += (0.035 - 0.19 * low) * lat;
+    ny += 0.045 - 0.045 * low + 0.095 * G.recoil;
+    nz += 0.025 + 0.14 * G.recoil - 0.14 * low;
+    nrx += 0.29 * G.recoil + 0.54 * low;
+    nry += 0.55 * low;
+    nrz -= 0.10 + 0.67 * low;
+  } else if (pellets) {
+    ny += 0.065 * kick + 0.17 * pump - 0.12 * low;
+    nz += 0.12 * kk * kick + 0.10 * pump;
+    nrx += 0.26 * kick + 0.37 * pump - 0.38 * low + 0.13 * tap;
+    nrz += 0.23 * low;
+  } else if (pistol || spray) {
+    /* La pistola se vuelve de lado. En los sprays el depósito vacío cae y gira. */
+    nx -= (pistol ? 0.19 : 0.13) * low * lat;
+    ny += (pistol ? 0.15 : 0.09) * low + 0.035 * kick;
+    nz += 0.08 * kk * kick - 0.13 * low;
+    nrx += (pistol ? 0.36 : 0.10) * kk * kick + 0.24 * low + tremor * 0.11;
+    nry += (pistol ? 0.78 : -0.42) * low;
+    nrz += (pistol ? 1.05 : 0.25) * low + jit * 0.09;
+  } else {
+    ny += (-0.22 + tap * 0.012) * low;
+    nz += G.recoil * 0.07 * kk * (1 + 0.3 * ri) + 0.05 * low;
+    nrx += G.recoil * 0.12 * kk + (-0.75 + tap * 0.06) * low;
+    nrz += 0.35 * low + Math.sin(rl * Math.PI) * 0.12;
+  }
+
+  var pack = WM.reloadPack;
+  var removing = rl > 0.18 && rl < 0.48;
+  var inserting = rl >= 0.54 && rl < 0.83;
+  pack.visible = (pistol || spray) && (removing || inserting);
+  if (pack.visible) {
+    var travel = removing ? (rl - 0.18) / 0.30 : ease((0.83 - rl) / 0.29);
+    var drop = removing && spray ? travel * travel : ease(travel);
+    pack.position.set(-0.04 - 0.28 * drop, -0.10 - (spray ? 0.53 : 0.27) * drop, 0.075 + 0.08 * drop);
+    pack.rotation.set(0.15 + (spray ? 2.7 : 0.15) * drop, 0, removing ? -0.6 * drop : 0.25 * drop);
+  }
   /* Presentación: centro de la pantalla, girando sobre sí mismo */
   var s = ease(INS.k), irx = -0.12 + Math.sin(INS.t * 0.7) * 0.08, iry = INS.yaw, iz = -0.62 * g.scale.x / 0.8;
   g.position.set(nx + (0 - nx) * s, ny + (0 - ny) * s, nz + (iz - nz) * s);
@@ -7395,7 +7479,7 @@ function update(dt) {
   G.t += dt; updateNpcs(); updateDust(dt); if (G.state === 'playing' && MUS.on) menuMusicStop(); if (G.state !== 'paused') updateMap(G.t, dt);
   followRig(); updateLights(G.t, dt);
   cellT -= dt; if (cellT <= 0) { cellT = 0.3; updateCells(false); }
-  if (G.state !== 'playing') { clearFlash(); G.regenOn = false; setRegenHud(false); }
+  if (G.state !== 'playing') { clearFlash(); WM.drawFlash.visible = false; G.regenOn = false; setRegenHud(false); }
   if (INS.on && (G.state !== 'playing' || P.down || (G.online && NG.menu))) endInspect(true);
   if (WM.holster && G.state !== 'playing') { WM.holster.g.visible = false; WM.holster = null; }
   if (G.state === 'menu') { P.yaw += dt * 0.12; P.pitch = -0.03; P.yawT = P.yaw; P.pitchT = P.pitch; applyCamera(); return; }
