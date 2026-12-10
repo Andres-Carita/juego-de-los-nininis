@@ -304,9 +304,25 @@ body {
 .cross .c { transform: translateX(calc(var(--k) * -1px)); }
 .cross .d { transform: translateX(calc(var(--k) * 1px)); }
 .cross i { transition: transform .07s ease-out, background .08s; }
-/* Acierto: las cuatro aspas se ponen rojas y la mira da un pequeño golpe de escala, 90 ms */
-.cross.hit { transform: scale(1.25); }
-.cross.hit i { background: var(--stamp); }
+/* La X de impacto y la de baja se superponen a la mira normal. */
+.hitmark { position: absolute; inset: 0; color: #fff3ce; opacity: 0; }
+.hitmark b { position: absolute; left: -19px; top: -1px; width: 38px; height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, currentColor 34%, transparent 34% 66%, currentColor 66%);
+  filter: drop-shadow(0 1px 1px #210909) drop-shadow(0 0 3px currentColor); transform: rotate(45deg); }
+.hitmark b + b { transform: rotate(-45deg); }
+.cross.hit .hitmark { animation: combatMark .17s ease-out; }
+.cross.kill .hitmark { color: #ff434c; animation: combatMark .38s ease-out; }
+.cross.kill .hitmark b { left: -27px; width: 54px; height: 4px; }
+@keyframes combatMark { 0% { opacity: 1; transform: scale(1.24); } 42% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+.killflash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 38%, #ff34382e 68%, #ff343890); }
+.killflash.go { animation: killBlink .23s ease-out; }
+@keyframes killBlink { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cross .hitmark, .killflash { animation-timing-function: linear; }
+  .killflash.go { animation-name: none; }
+  @keyframes combatMark { 0%, 42% { opacity: 1; } 100% { opacity: 0; } }
+}
 /* Inspección (tecla I): marco de presentación con las esquinas del color de la rareza, rótulo y barra de tiempo */
 .insp { position: absolute; inset: 0; z-index: 2; pointer-events: none; --rc: var(--paper); }
 .insp[hidden] { display: none; }
@@ -662,7 +678,10 @@ body {
 /* Indicador de daño por dirección */
 .hitdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 5; opacity: 0; }
 .hitdir-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.hitdir-wedge { position: absolute; left: -110px; top: calc(-1 * min(214px, 40vh)); width: 220px; height: 70px; background: radial-gradient(ellipse at 50% 100%, rgba(224,56,45,.95) 0%, rgba(224,56,45,.45) 45%, rgba(224,56,45,0) 75%); }
+.hitdir-wedge { position: absolute; left: -43px; top: -10px; width: 86px; height: 25px;
+  border-top: 5px solid #ff3943; border-radius: 50% 50% 0 0;
+  background: radial-gradient(ellipse at 50% 0%, #ff3943a6, transparent 70%);
+  filter: drop-shadow(0 0 5px #ff1d2d); }
 .hitdir.go { animation: hitgo .8s ease-out forwards; }
 @keyframes hitgo { 0% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hitdir.go { animation-duration: .25s; } }
@@ -766,8 +785,9 @@ body {
     </div>
 
     <div class="rear" id="rear" hidden><div class="rear-ring" id="rearRing"><div class="rear-arrow"></div></div><div class="rear-txt" id="rearTxt">¡ENEMIGO A TU ESPALDA!</div></div>
+    <div class="killflash" id="killFlash"></div>
     <div class="hitdir" id="hitDir"><div class="hitdir-ring" id="hitRing"><div class="hitdir-wedge"></div></div></div>
-    <div class="cross" id="cross"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i></div>
+    <div class="cross" id="cross"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i><span class="hitmark" aria-hidden="true"><b></b><b></b></span></div>
 
     <div class="bl" id="blHp">
       <div class="lab"><span class="labl"><b class="pchip" id="hPName" hidden></b><span>Nivel de nini</span></span><span id="hpTxt">100</span></div>
@@ -1885,6 +1905,7 @@ var sfx = {
   pizza: function () { tone(110, 'square', 0.18, 0.4, 0.4); noise(0.12, 0.3, 700, 0.8); },
   boom: function () { withEcho(0.4, function () { noise(0.6, 0.8, 220, 0.6); tone(62, 'sawtooth', 0.5, 0.6, 0.3); }); noise(0.4, 0.3, 1800, 0.6, 0.08); },
   hit: function () { tone(900, 'triangle', 0.05, 0.22, 0.7); },
+  confirmKill: function () { tone(550, 'triangle', 0.065, 0.19, 1.25); tone(980, 'sine', 0.12, 0.23, 0.72, 0.045); },
   punch: function () { tone(110, 'sine', 0.12, 0.6, 0.4); noise(0.06, 0.4, 700, 0.9); tone(200, 'square', 0.04, 0.1, 0.6); },
   kill: function () { noise(0.28, 0.55, 1400, 0.6); tone(300, 'sawtooth', 0.18, 0.18, 0.4); },
   hurt: function () { tone(110, 'sawtooth', 0.32, 0.5, 0.5); noise(0.2, 0.3, 300, 1); },
@@ -4549,20 +4570,68 @@ function spawnAtEdge(kind) {
   }
   spawnEnemy(kind, x, z);
 }
-function damageEnemy(e, d, byAlly) {
+/* Cada sprite conserva su lienzo y material para reutilizarlos entre impactos. */
+var damageSprites = [], damageSlot = 0, killMarkUntil = 0;
+function floatDamage(d, x, y, z) {
+  if (!(d > 0) || !Number.isFinite(d)) return;
+  var slot = damageSlot++ % 32, f = damageSprites[slot];
+  if (!f) {
+    var label = document.createElement('canvas'); label.width = 128; label.height = 64;
+    var map = new THREE.CanvasTexture(label);
+    var sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: map, depthWrite: false }));
+    sprite.center.set(0.5, 0); sprite.renderOrder = 4;
+    f = damageSprites[slot] = { sprite: sprite, ctx: label.getContext('2d'), text: '' };
+    scene.add(sprite);
+  }
+  var value = Math.round(d * 10) / 10;
+  var text = value ? String(value).replace('.', ',') : '<0,1';
+  if (f.text !== text) {
+    var ctx = f.ctx; ctx.clearRect(0, 0, 128, 64);
+    ctx.font = '900 48px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = '#210e0b'; ctx.fillStyle = '#ffe080';
+    ctx.strokeText(text, 64, 32, 114); ctx.fillText(text, 64, 32, 114);
+    f.sprite.material.map.needsUpdate = true; f.text = text;
+  }
+  var offset = (slot % 5 - 2) * 0.13;
+  f.sprite.position.set(x + Math.cos(P.yaw) * offset, y, z - Math.sin(P.yaw) * offset);
+  f.sprite.scale.set(1.5, 0.75, 1); f.sprite.material.opacity = 1; f.sprite.visible = true; f.life = 0.78;
+}
+function updateDamageSprites(dt) {
+  damageSprites.forEach(function (f) {
+    if (!f.sprite.visible) return;
+    f.life -= dt;
+    f.sprite.position.y += dt * 1.25;
+    f.sprite.visible = f.life > 0;
+    f.sprite.material.opacity = clamp(f.life / 0.35, 0, 1);
+  });
+}
+function combatHit(killed, audible) {
+  if (killed) {
+    killMarkUntil = performance.now() + 380;
+    el.cross.classList.remove('hit'); restart(el.cross, 'kill'); restart($('killFlash'), 'go');
+    sfx.confirmKill();
+  } else {
+    if (performance.now() >= killMarkUntil) { el.cross.classList.remove('kill'); restart(el.cross, 'hit'); }
+    if (audible) sfx.hit();
+  }
+}
+function damageEnemy(e, d, byAlly, impact) {
+  if (!byAlly && d > 0) {
+    if (impact) floatDamage(d, impact.x, impact.y, impact.z);
+    else floatDamage(d, e.x, e.T.h / 2 + 0.35, e.z);
+  }
   /* Online, invitado: el impacto se manda al anfitrión, que es quien quita la vida */
   if (G.online && !NG.host) {
     if (!e.net) return;
     e.flash = 0.09; e.mat.color.setHex(0xff7a7a);
-    el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90);
+    if (!byAlly) combatHit(false, d >= 0.9);
     NG.hitBuf[e.id] = (NG.hitBuf[e.id] || 0) + d; if (NG.slowT > 0) NG.slowBuf[e.id] = 1;
-    if (d >= 0.9) sfx.hit();
     return;
   }
   if (G.online && NG.slowT > 0 && !byAlly) e.slowT = 1.4;
   e.hp -= d; e.flash = 0.09; e.mat.color.setHex(0xff7a7a);
-  if (!byAlly) { el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90); }
-  if (e.hp <= 0) killEnemy(e, byAlly); else if (d >= 0.9 && !byAlly) sfx.hit();
+  if (!byAlly && d > 0) combatHit(e.hp <= 0, d >= 0.9);
+  if (e.hp <= 0) killEnemy(e, byAlly);
 }
 function awardPoints(points) {
   G.score += points;
@@ -4605,9 +4674,10 @@ function updateHealth(dt) {
 }
 /* Brillo de la barra de nini mientras regenera (clase .regen en #blHp) */
 function setRegenHud(on) { if (Hc.regen !== on) { Hc.regen = on; el.blHp.classList.toggle('regen', on); } }
-function hurtPlayer(d) {
+function hurtPlayer(d, x, z) {
   if (G.pvp) { pvpPlayerHurt(d, 'b'); return; }
   if (G.shield > 0 || G.state !== 'playing' || P.down || !(d > 0)) return;
+  hitDir(x, z);
   G.hp -= d; G.regenCd = HEALTH.DELAY; G.hurtT = 0.3; G.shake = 0.3; sfx.hurt();
   if (G.hp <= 0) { if (G.online) { netDown(); return; } gameOver(); return; }
   if (!G.lowWarn && G.mode === 'story' && G.hp < G.maxHp * 0.3) { G.lowWarn = true; radio(L('gato', 'Miau. Si te contratan, me quedo con tu sofá.')); }
@@ -4697,15 +4767,15 @@ function updateHazards(dt) {
     /* Saltando por encima no quema */
     if (G.online && NG.host && h.dps > 0) NG.hum.forEach(function (H) {
       var k = 'h' + H.peer; h[k] = (h[k] || 0) - dt;
-      if (!H.dn && H.y < 0.4 && h[k] <= 0 && Math.hypot(H.x - h.x, H.z - h.z) < h.r) { h[k] = 0.5; netHurt(H.peer, h.dps * 0.5); }
+      if (!H.dn && H.y < 0.4 && h[k] <= 0 && Math.hypot(H.x - h.x, H.z - h.z) < h.r) { h[k] = 0.5; netHurt(H.peer, h.dps * 0.5, h.x, h.z); }
     });
-    if (h.tick <= 0 && P.y < 0.4 && Math.hypot(P.x - h.x, P.z - h.z) < h.r) { h.tick = 0.5; hitDir(h.x, h.z); hurtPlayer(h.dps * 0.5); if (G.state !== 'playing') return; }
+    if (h.tick <= 0 && P.y < 0.4 && Math.hypot(P.x - h.x, P.z - h.z) < h.r) { h.tick = 0.5; hurtPlayer(h.dps * 0.5, h.x, h.z); if (G.state !== 'playing') return; }
   }
 }
 function enemyShot(x, y, z, dx, dy, dz, speed, dmg) {
   var m = new THREE.Mesh(eprojGeo, eprojMat), glow = new THREE.Sprite(auraMat);
   glow.scale.set(1, 1, 1); m.add(glow); m.position.set(x, y, z); scene.add(m);
-  G.eproj.push({ m: m, x: x, y: y, z: z, vx: dx * speed, vy: dy * speed, vz: dz * speed, dmg: dmg, life: 6 });
+  G.eproj.push({ m: m, x: x, y: y, z: z, srcX: x, srcZ: z, vx: dx * speed, vy: dy * speed, vz: dz * speed, dmg: dmg, life: 6 });
   if (G.online && NG.host) NG.newProj.push(G.eproj[G.eproj.length - 1]);
 }
 /* hi = disparo a la altura de la cabeza: se esquiva agachándose (C) */
@@ -4727,7 +4797,7 @@ function updateEProj(dt) {
     if (G.online && NG.host && !p.vis && netHitHuman(p)) { scene.remove(p.m); G.eproj.splice(i, 1); continue; }
     if (!p.vis && Math.hypot(p.x - P.x, p.z - P.z) < 0.6 && p.y > P.y - 0.1 && p.y < P.y + 1.9 - 0.85 * (P.ch || 0)) {
       scene.remove(p.m); G.eproj.splice(i, 1);
-      hitDir(p.x, p.z); hurtPlayer(p.dmg); if (G.state !== 'playing') return;
+      hurtPlayer(p.dmg, p.srcX, p.srcZ); if (G.state !== 'playing') return;
       continue;
     }
     if (p.y < 0.05 || p.y > 5.9 || Math.abs(p.x) > HALF || Math.abs(p.z) > HALF) dead = true;
@@ -4751,8 +4821,8 @@ function facturaBoom(e) {
   var d = Math.hypot(P.x - e.x, P.z - e.z);
   removeEnemy(e);
   allyKnock(e.x, e.z, 3.6, 0.8);
-  if (G.online && NG.host) NG.hum.forEach(function (H) { var dd = Math.hypot(H.x - e.x, H.z - e.z); if (!H.dn && dd < 3.2 && H.y < 1.2) netHurt(H.peer, T.dmg * (1 - dd / 3.2 * 0.45)); });
-  if (d < 3.2 && P.y < 1.2) { G.shake = Math.max(G.shake, 0.3); hitDir(e.x, e.z); hurtPlayer(T.dmg * (1 - d / 3.2 * 0.45)); }
+  if (G.online && NG.host) NG.hum.forEach(function (H) { var dd = Math.hypot(H.x - e.x, H.z - e.z); if (!H.dn && dd < 3.2 && H.y < 1.2) netHurt(H.peer, T.dmg * (1 - dd / 3.2 * 0.45), e.x, e.z); });
+  if (d < 3.2 && P.y < 1.2) { G.shake = Math.max(G.shake, 0.3); hurtPlayer(T.dmg * (1 - d / 3.2 * 0.45), e.x, e.z); }
   else if (d < 7) G.shake = Math.max(G.shake, 0.15);
 }
 function agencySummon(e) {
@@ -4789,7 +4859,7 @@ function bossCharge(e, dt, d) {
   var c = e.chg;
   if (c.wind > 0) { c.wind -= dt; e.tint = (Math.floor(c.wind * 14) % 2) ? 0xff5050 : 0xffffff; if (c.wind <= 0) { var dx = AIM.x - e.x, dz = AIM.z - e.z, l = Math.hypot(dx, dz) || 1; c.ax = dx / l; c.az = dz / l; sfx.dodge(); } return; }
   c.dash -= dt; e.tint = 0xff8a5a; enemyStep(e, dt, c.ax, c.az, 16);
-  if (!c.hit && d < e.T.r + 0.8) { c.hit = true; hitAim(e.T.dmg); }
+  if (!c.hit && d < e.T.r + 0.8) { c.hit = true; hitAim(e.T.dmg, e); }
   if (c.dash <= 0) e.chg = null;
 }
 function mapBossAttack(e, dt) {
@@ -4866,7 +4936,7 @@ function enemyMove(e, dt, dx, dz, d) {
       } else if (e.st === 'dash') {
         e.stT -= dt; e.tint = 0xff8a5a;
         var bx = e.x, bz = e.z; enemyStep(e, dt, e.ax, e.az, 15);
-        if (!e.hit && d < T.r + 0.7) { e.hit = true; hitAim(T.dmg); if (G.state !== 'playing') return; }
+        if (!e.hit && d < T.r + 0.7) { e.hit = true; hitAim(T.dmg, e); if (G.state !== 'playing') return; }
         if (e.stT <= 0 || Math.hypot(e.x - bx, e.z - bz) < 15 * dt * 0.3) { e.st = 'rest'; e.stT = 1.0; e.cd = rnd(2.8, 4); }
       } else if (e.st === 'rest') {
         e.stT -= dt; e.tint = 0xb8c8ff;
@@ -5011,7 +5081,7 @@ function enemyMove(e, dt, dx, dz, d) {
       /* Pavo de oficina: avanza a saltitos en zigzag y de vez en cuando se lanza a picotear */
       if (e.st === 'dash') {
         e.stT -= dt; e.tint = 0xffb070; enemyStep(e, dt, e.ax, e.az, 11);
-        if (!e.hit && d < T.r + 0.7) { e.hit = true; hitAim(T.dmg); if (G.state !== 'playing') return; }
+        if (!e.hit && d < T.r + 0.7) { e.hit = true; hitAim(T.dmg, e); if (G.state !== 'playing') return; }
         if (e.stT <= 0) { e.st = ''; e.cd = rnd(2.5, 3.5); }
       } else {
         var hz = Math.sin(e.age * 5 + e.phase) * 0.8;
@@ -5105,9 +5175,9 @@ function updateEnemies(dt) {
     e.atk -= dt;
     if (G.online && !T.noMelee && sc >= 1) {
       e.atkR = (e.atkR || 0) - dt;
-      if (e.atkR <= 0) for (var hu = 0; hu < NG.hum.length; hu++) { var Hm = NG.hum[hu]; if (!Hm.dn && Math.hypot(Hm.x - e.x, Hm.z - e.z) < T.r + 0.55) { e.atkR = 0.9; netHurt(Hm.peer, T.dmg); break; } }
+      if (e.atkR <= 0) for (var hu = 0; hu < NG.hum.length; hu++) { var Hm = NG.hum[hu]; if (!Hm.dn && Math.hypot(Hm.x - e.x, Hm.z - e.z) < T.r + 0.55) { e.atkR = 0.9; netHurt(Hm.peer, T.dmg, e.x, e.z); break; } }
     }
-    if (!T.noMelee && e.st !== 'dash' && e.st !== 'wind' && d < T.r + 0.55 && e.atk <= 0 && sc >= 1) { e.atk = 0.9; hitDir(e.x, e.z); hurtPlayer(T.dmg); if (G.state !== 'playing') return; }
+    if (!T.noMelee && e.st !== 'dash' && e.st !== 'wind' && d < T.r + 0.55 && e.atk <= 0 && sc >= 1) { e.atk = 0.9; hurtPlayer(T.dmg, e.x, e.z); if (G.state !== 'playing') return; }
     if (T.boss && !T.pat) {
       e.bossT -= dt;
       if (e.bossT <= 0 && G.enemies.length < 30) {
@@ -5279,7 +5349,7 @@ function explode(x, y, z, radius, dmg, L) {
 }
 function hitProj(p, e) {
   if (p.kind === 'milk') {
-    if (e) damageEnemy(e, p.dmg);
+    if (e) damageEnemy(e, p.dmg, false, p);
     tmpV.set(p.x, p.y, p.z); sparkBurst(tmpV, lookMat(p.look.c, true), 4, 2, 1.4);
   } else explode(p.x, p.y, p.z, p.splash, p.dmg, p.look);
 }
@@ -5343,8 +5413,8 @@ function shoot() {
     var hits = raycaster.intersectObjects(targets, false), end;
     if (hits.length) {
       var h = hits[0]; end = h.point.clone();
-      if (h.object.userData.enemy) damageEnemy(h.object.userData.enemy, w.dmg * dm);
-      else if (h.object.userData.bot) pvpHitBot(h.object.userData.bot, w.dmg * dm);
+      if (h.object.userData.enemy) damageEnemy(h.object.userData.enemy, w.dmg * dm, false, h.point);
+      else if (h.object.userData.bot) pvpHitBot(h.object.userData.bot, h.point);
       else if (w.type === 'hitscan') sparkBurst(h.point, sparkMat, 5, 2, 1);
     } else { raycaster.ray.at(G.pvp ? raycaster.far : (w.type === 'hitscan' ? 60 : w.range), tmpD); end = tmpD.clone(); }
     if (w.type === 'hitscan') {
@@ -6097,16 +6167,22 @@ function updateAlly(dt) {
 
 
 
-/* Indicador de daño: franja roja en el lado de donde viene el golpe */
+/* El arco sigue el rumbo del impacto al girar la cámara. */
+var hitBearing = 0, hitDirUntil = 0;
 function hitDir(x, z) {
-  if (G.state !== 'playing' || P.down || G.shield > 0) return;
-  var dx = x - P.x, dz = z - P.z; if (Math.hypot(dx, dz) < 0.05) return;
-  var sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
-  var fwd = dx * -sy + dz * -cy, side = dx * cy + dz * -sy;
-  var a = Math.atan2(side, fwd) * 180 / Math.PI;
-  var node = $('hitDir');
-  $('hitRing').style.transform = 'rotate(' + a.toFixed(1) + 'deg)';
-  restart(node, 'go');
+  if (G.state !== 'playing' || P.down || !Number.isFinite(x) || !Number.isFinite(z)) return;
+  var dx = x - P.x, dz = z - P.z;
+  if (Math.hypot(dx, dz) < 0.05) return;
+  hitBearing = Math.atan2(dx, -dz);
+  hitDirUntil = performance.now() + 800;
+  updateHitDir();
+  restart($('hitDir'), 'go');
+}
+function updateHitDir() {
+  if (performance.now() >= hitDirUntil) return;
+  var a = hitBearing + P.yaw, side = Math.sin(a), up = Math.cos(a);
+  var r = Math.min(Math.max(1, innerWidth / 2 - 26) / Math.abs(side), Math.max(1, innerHeight / 2 - 26) / Math.abs(up));
+  $('hitRing').style.transform = 'translate(' + (r * side).toFixed(1) + 'px,' + (-r * up).toFixed(1) + 'px) rotate(' + a + 'rad)';
 }
 
 /* ---------------- Aviso de enemigo a la espalda (todos los modos) ---------------- */
@@ -6241,7 +6317,7 @@ var NETFX = {
 };
 var NETAB_DEF = { bilal: { n: 'CAFÉ DOBLE', cd: 18 }, aliado: { n: 'RÁFAGA', cd: 18 }, andres: { n: 'ESCUDO', cd: 20 }, heverton: { n: 'SEÑUELO', cd: 22 }, sonrisas: { n: 'RISA CONTAGIOSA', cd: 24 }, visto: { n: 'EN VISTO', cd: 22 }, respeto: { n: 'CON RESPETO', cd: 20 } };
 var NG = { r: null, code: '', host: false, hostPeer: null, me: null, c: null, started: false, claimed: {}, peers: [], hum: [], pup: {}, ens: {}, pks: {}, ai: {},
-  eid: 0, pid: 0, newProj: [], hitBuf: {}, slowBuf: {}, hurtBuf: {}, snapT: 0, poseT: 0, hitT: 0, overT: 0, ab: 0, slowT: 0, unsub: [], menu: false };
+  eid: 0, pid: 0, newProj: [], hitBuf: {}, slowBuf: {}, hurtBuf: {}, hurtDirBuf: {}, snapT: 0, poseT: 0, hitT: 0, overT: 0, ab: 0, slowT: 0, unsub: [], menu: false };
 function r1(v) { return Math.round(v * 10) / 10; }
 function netClaimed(c) { return !!G.online && !!NG.claimed[c]; }
 function netMsg(t) { $('netMsg').textContent = t; }
@@ -6420,6 +6496,7 @@ function netOnEv(msg) {
   else if (d.t === 'hz') addHazard(+d.x || 0, +d.z || 0, Math.min(8, +d.r || 1), Math.min(10, +d.l || 1), 0, /^\d{1,3},\d{1,3},\d{1,3}$/.test(d.c) ? d.c : '255,150,60', String(d.lb || '').slice(0, 40));
   else if (d.t === 'ab' && (d.k === 'escudo' || d.k === 'senuelo')) useAbility(d.k, true, { x: +d.x || 0, z: +d.z || 0, vis: true });
   else if (d.t === 'fx' && NETFX[d.k]) netFxApply(d.k, +d.x || 0, +d.z || 0);
+  else if (d.t === 'killConfirm' && d.to === NG.me && G.state === 'playing' && !P.down) combatHit(true);
   else if (d.t === 'grant' && d.to === NG.me) netGrant(d);
   else if (d.t === 'took' && d.to === NG.me) applyPickup({ kind: String(d.k) }, false);
   else if (d.t === 'revived' && d.to === NG.me) netRevived();
@@ -6439,6 +6516,7 @@ function netOnReq(msg) {
       var e = netEnemy(+id); if (!e) return;
       if (sl.indexOf(id) >= 0) e.slowT = 1.4;
       damageEnemy(e, Math.min(60, Math.max(0, +d.h[id] || 0)), 'net');
+      if (e.hp <= 0) NG.r.emit('ev', { t: 'killConfirm', to: msg.peer }).catch(function () {});
     });
   } else if (d.t === 'take') {
     for (i = 0; i < G.pickups.length; i++) if (G.pickups[i].id === +d.id) {
@@ -6492,8 +6570,8 @@ function netUseBox() {
 
 /* ---- Estado: anfitrión → todos ---- */
 function netSendSnap() {
-  var s = { w: G.wave, sc: G.score, pt: G.points, k: G.kills, e: [], a: [], p: [], pk: [], h: NG.hurtBuf, br: BARRI.map(function (b) { return Math.ceil(b.hp); }) };
-  NG.hurtBuf = {};
+  var s = { w: G.wave, sc: G.score, pt: G.points, k: G.kills, e: [], a: [], p: [], pk: [], h: NG.hurtBuf, hd: NG.hurtDirBuf, br: BARRI.map(function (b) { return Math.ceil(b.hp); }) };
+  NG.hurtBuf = {}; NG.hurtDirBuf = {};
   BOXK.forEach(function (k) { var b = BOXES[k]; if (b && b.g.visible) s[k === 'principal' ? 'bx' : 'bs'] = [r1(b.g.position.x), r1(b.g.position.z)]; });
   G.enemies.forEach(function (e) { s.e.push([e.id, e.kind, r1(e.x), r1(e.z), Math.max(1, Math.round(e.hp / e.maxHp * 100)), e.tint !== 0xffffff ? 1 : 0]); });
   if (!netClaimed('aliado') && ally.g) s.a.push(['aliado', r1(ally.x), r1(ally.z), ally.down ? 1 : 0, Math.round(ally.hp)]);
@@ -6529,7 +6607,10 @@ function netOnSnap(msg) {
     if (!NG.pks[id]) { dropPickup(r[1], +r[2] || 0, +r[3] || 0); var p = G.pickups.pop(); p.id = id; NG.pks[id] = p; }
   });
   Object.keys(NG.pks).forEach(function (id) { if (!sp[id]) { scene.remove(NG.pks[id].g); delete NG.pks[id]; } });
-  if (d.h && NG.me && d.h[NG.me]) hurtPlayer(Math.min(200, +d.h[NG.me] || 0));
+  if (d.h && NG.me && d.h[NG.me]) {
+    var origin = d.hd && d.hd[NG.me];
+    hurtPlayer(Math.min(200, +d.h[NG.me] || 0), origin && origin[0], origin && origin[1]);
+  }
   BOXK.forEach(function (k) { var b = BOXES[k], a = d[k === 'principal' ? 'bx' : 'bs']; if (b && Array.isArray(a)) { b.g.position.set(+a[0] || 0, 0, +a[1] || 0); b.g.visible = true; } });
   if (Array.isArray(d.br)) BARRI.forEach(function (b, i) { var v = +d.br[i]; if (isFinite(v) && b.hp !== v) { b.hp = v; barriVis(b); } });
 }
@@ -6554,18 +6635,21 @@ function netNearest(e) {
   for (var i = 0; i < NG.hum.length; i++) { var H = NG.hum[i]; if (H.dn) continue; var d = Math.hypot(H.x - e.x, H.z - e.z); if (d < bd) { bd = d; best = H; } }
   return best || P;
 }
-function netHurt(peer, d) { NG.hurtBuf[peer] = Math.round(((NG.hurtBuf[peer] || 0) + d) * 10) / 10; }
+function netHurt(peer, d, x, z) {
+  NG.hurtBuf[peer] = Math.round(((NG.hurtBuf[peer] || 0) + d) * 10) / 10;
+  NG.hurtDirBuf[peer] = [r1(x), r1(z)];
+}
 function netHitHuman(p) {
   for (var i = 0; i < NG.hum.length; i++) {
     var H = NG.hum[i];
-    if (!H.dn && Math.hypot(p.x - H.x, p.z - H.z) < 0.6 && p.y > H.y - 0.1 && p.y < H.y + 1.9 - 0.85 * H.ch) { netHurt(H.peer, p.dmg); return true; }
+    if (!H.dn && Math.hypot(p.x - H.x, p.z - H.z) < 0.6 && p.y > H.y - 0.1 && p.y < H.y + 1.9 - 0.85 * H.ch) { netHurt(H.peer, p.dmg, p.srcX, p.srcZ); return true; }
   }
   return false;
 }
 /* Daño de una embestida contra quien persigue el enemigo (Bilalzinho, otro jugador o el señuelo) */
-function hitAim(dmg) {
-  if (AIM === P) hurtPlayer(dmg);
-  else if (AIM && AIM.peer) netHurt(AIM.peer, dmg);
+function hitAim(dmg, e) {
+  if (AIM === P) hurtPlayer(dmg, e.x, e.z);
+  else if (AIM && AIM.peer) netHurt(AIM.peer, dmg, e.x, e.z);
   else if (AIM === DECOY) DECOY.hp -= dmg;
 }
 function makePuppet(c, name, peer) {
@@ -6765,6 +6849,9 @@ function requestLock() {
   plainLock();
 }
 function clearWorld() {
+  damageSprites.forEach(function (f) { f.sprite.visible = false; });
+  killMarkUntil = hitDirUntil = 0;
+  el.cross.classList.remove('hit', 'kill'); $('killFlash').classList.remove('go'); $('hitDir').classList.remove('go');
   G.enemies.slice().forEach(removeEnemy);
   G.pickups.forEach(function (p) { scene.remove(p.g); }); G.pickups = [];
   G.fx.forEach(function (f) { scene.remove(f.m); }); G.fx = [];
@@ -6774,7 +6861,7 @@ function clearWorld() {
   G.eproj.forEach(function (p) { scene.remove(p.m); }); G.eproj = [];
   G.hazards.forEach(function (h) { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); }); G.hazards = [];
   fxRings.forEach(function (f) { scene.remove(f.m); if (!f.m.userData.sharedGeo) f.m.geometry.dispose(); f.m.material.dispose(); }); fxRings.length = 0;
-  Object.keys(NG.pks).forEach(function (k) { scene.remove(NG.pks[k].g); }); NG.pks = {}; NG.ens = {}; NG.newProj = []; NG.hurtBuf = {}; NG.hitBuf = {}; NG.slowBuf = {};
+  Object.keys(NG.pks).forEach(function (k) { scene.remove(NG.pks[k].g); }); NG.pks = {}; NG.ens = {}; NG.newProj = []; NG.hurtBuf = {}; NG.hurtDirBuf = {}; NG.hitBuf = {}; NG.slowBuf = {};
   clearAbilities();
   G.toSpawn = []; el.stamps.innerHTML = '';
 }
@@ -7732,6 +7819,7 @@ function pvDeath(e, by, bkey, remote) {
   if (e.dead || G.state === 'win') return;
   e.dead = true; e.respT = PV_RESPAWN; e.hp = 0;
   var killer = pvFind(bkey);
+  if (killer === PV.me && e !== PV.me && !P.down) combatHit(true);
   if (e.kind === 'me') {
     G.hp = 0; P.down = true; mouseDown = false; canvas.classList.add('dead');
     for (var gk in guns) guns[gk].visible = false;
@@ -7750,7 +7838,8 @@ function pvDeath(e, by, bkey, remote) {
 }
 function pvHurtMe(d, bt, bkey) {
   if (!PV.on || !PV.me || PV.me.dead || P.down || !(d > 0) || PV.me.protT > 0) return;
-  var srcEnt = bkey ? pvFind(bkey) : null; if (srcEnt && srcEnt !== PV.me) hitDir(srcEnt.x, srcEnt.z);
+  var srcEnt = bkey ? pvFind(bkey) : null;
+  if (srcEnt && srcEnt !== PV.me) hitDir(srcEnt.x, srcEnt.z);
   G.hp -= d; G.regenCd = HEALTH.DELAY; G.hurtT = 0.3; G.shake = 0.3; sfx.hurt();
   if (G.hp > 0) return;
   pvDeath(PV.me, bt, bkey, false);
@@ -7767,16 +7856,20 @@ function pvAIHurt(e, d, bt, bkey) {
     if (e.hp < PV_HP * PV_AI_RETREAT_HP) { e.retreatT = rnd(1, 1.5); e.cover = pvCoverFrom(e, src.x, src.z); }
   }
 }
-function pvFlashHit() { el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90); sfx.hit(); }
+function pvFlashHit(e, d, impact) {
+  if (impact) floatDamage(d, impact.x, impact.y, impact.z);
+  else floatDamage(d, e.x, 1.35, e.z);
+  combatHit(false, true);
+}
 /* El anfitrión tramita las solicitudes de impacto de los jugadores de la partida. */
 function pvApplyHit(victim, damage, attacker) {
   if (victim.kind === 'me') pvHurtMe(damage, attacker.team, attacker.key);
   else if (victim.kind === 'ai') pvAIHurt(victim, damage, attacker.team, attacker.key);
   else pvSend({ t: 'h', to: victim.peer, d: damage, bk: attacker.key });
 }
-function pvHitEnt(e, d) {
+function pvHitEnt(e, d, impact) {
   if (!e || e.dead || e.kind === 'me' || e.team === PV.me.team) return;
-  pvFlashHit();
+  pvFlashHit(e, d, impact);
   if (pvAuth()) pvApplyHit(e, d, PV.me);
   else pvSend({ t: 'hit', k: e.key, d: d });
 }
@@ -8170,7 +8263,7 @@ function pvpTargets(list) {
   if (!PV.me) return;
   PV.ents.forEach(function (e) { if (e.kind !== 'me' && !e.dead && !e.ghost && e.team !== PV.me.team && e.hit) list.push(e.hit); });
 }
-function pvpHitBot(e) { if (PV.me && e) pvHitEnt(e, PV_HIT); }
+function pvpHitBot(e, impact) { if (PV.me && e) pvHitEnt(e, PV_HIT, impact); }
 function pvpPlayerHurt(d, bt, bk) { pvHurtMe(d, bt, bk); }
 function pvpPunch(cx, cz, fx, fz, w) {
   if (!PV.me) return;
@@ -8204,9 +8297,9 @@ function pvpFireProj(w) {
         for (var i = occluders.length; i < targets.length; i++) {
           var e = targets[i].userData.bot;
           var d = e === direct ? 0 : Math.hypot(end.x - e.x, end.y - 1, end.z - e.z);
-          if (d < radius) pvHitEnt(e, PV_HIT * (1 - 0.6 * d / radius));
+          if (d < radius) pvHitEnt(e, PV_HIT * (1 - 0.6 * d / radius), e === direct ? end : null);
         }
-      } else if (direct) pvHitEnt(direct, per);
+      } else if (direct) pvHitEnt(direct, per, end);
     } else { raycaster.ray.at(raycaster.far, tmpD); end = tmpD.clone(); }
     pvShotFx(from, end, G.wcur);
   }
@@ -8398,7 +8491,7 @@ $('btnSkip').addEventListener('click', function (e) { e.stopPropagation(); if (G
 function loop(now) {
   requestAnimationFrame(loop);
   var dt = Math.min(0.05, (now - loop.last) / 1000); loop.last = now;
-  update(dt); renderer.render(scene, camera);
+  update(dt); updateDamageSprites(dt); updateHitDir(); renderer.render(scene, camera);
 }
 loop.last = performance.now();
 
