@@ -1095,7 +1095,7 @@ function loadLoc(loc, half) {
   if (loc === curLoc && half === HALF) return;
   curLoc = loc; HALF = half;
   if (MAPS[loc].grp) scene.remove(MAPS[loc].grp);
-  beginMap(loc); buildLoc(loc); ambientGlow(loc); addProps(loc); finishMap(MAPS[loc]);
+  beginMap(loc); buildLoc(loc); if (loc !== PV_MAP) ambientGlow(loc); addProps(loc); finishMap(MAPS[loc]);
   /* La sombra del sol sigue al jugador: el área cubierta no depende del tamaño del mapa */
   var sc = sunL.shadow.camera, se = Math.min(HALF * 1.5, 40); sc.left = -se; sc.right = se; sc.top = se; sc.bottom = -se; sc.updateProjectionMatrix();
   camera.far = 160; camera.updateProjectionMatrix();
@@ -7132,13 +7132,35 @@ function mmToggle() {
 }
 function mmX(v) { return (clamp(v, -HALF, HALF) + HALF) * 160 / HALF; }
 function mmBg() {
-  var key = curLoc + '|' + HALF + '|' + OB.length;
+  var houses = G.pvp && MAPS[G.mapId].houses;
+  var key = curLoc + '|' + HALF + '|' + OB.length + '|' + !!houses;
   if (MM.bg && MM.key === key) return MM.bg;
   MM.key = key;
   var c = MM.bg || (MM.bg = mkCanvas(320, 320)), x = c.getContext('2d');
   x.fillStyle = '#26332f'; x.fillRect(0, 0, 320, 320);
+  if (houses) {
+    x.fillStyle = '#756b5e'; x.fillRect(0, mmX(-6.9), 320, mmX(6.9) - mmX(-6.9));
+    x.fillStyle = '#4d5053'; x.fillRect(0, mmX(-5), 320, mmX(5) - mmX(-5));
+    houses.forEach(function (house) {
+      var left = mmX(house.x - house.w / 2), top = mmX(house.z - house.d / 2);
+      var w = mmX(house.x + house.w / 2) - left, h = mmX(house.z + house.d / 2) - top;
+      x.fillStyle = house.mini; x.fillRect(left, top, w, h);
+      x.strokeStyle = '#25312f'; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(left + w / 2, top); x.lineTo(left + w / 2, top + h); x.stroke();
+    });
+  }
   x.fillStyle = '#7d8c86';
   OB.forEach(function (o) { var a = mmX(o.x0), b = mmX(o.z0); x.fillRect(a, b, Math.max(2, mmX(o.x1) - a), Math.max(2, mmX(o.z1) - b)); });
+  if (houses) Object.keys(PV_SPAWN).forEach(function (team) {
+    var p = PV_SPAWN[team], px = mmX(p[0]), pz = mmX(p[1]);
+    var color = team === 'a' ? '#81dcff' : '#ffad82';
+    x.fillStyle = team === 'a' ? 'rgba(129,220,255,.19)' : 'rgba(255,173,130,.19)';
+    x.strokeStyle = color; x.lineWidth = 2;
+    x.fillRect(px - 16, pz - 38, 32, 76); x.strokeRect(px - 16, pz - 38, 32, 76);
+    x.fillStyle = color; x.font = 'bold 21px sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(team.toUpperCase(), px, pz - 52);
+  });
   return c;
 }
 function mmDot(x, wx, wz, r, color) {
@@ -7805,45 +7827,199 @@ function pvAgain() {
   pvStartOffline();
 }
 
-/* ---------------- Nuketown: barrio residencial con seis casas, calle central y coches ---------------- */
-function nkBox(x, y, z, w, h, d, c, solid) {
-  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c }));
-  m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; CUR.add(m);
-  if (solid) { occluders.push(m); OB.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h }); }
+/* ---------------- Nuketown: dos casas enfrentadas y una calle residencial ---------------- */
+function nkMesh(geometry, color, x, y, z) {
+  var m = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: color }));
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; CUR.add(m);
   return m;
 }
-function nkHouse(cx, cz, col) {
-  var W = 9, D = 8, T = 0.35, H = 3.4, door = 2.4;
-  var s = cz < 0 ? 1 : -1;               /* la fachada mira a la calle central (z = 0) */
+function nkBox(x, y, z, w, h, d, c, solid) {
+  var m = nkMesh(new THREE.BoxGeometry(w, h, d), c, x, y + h / 2, z);
+  if (solid) occluders.push(m);
+  if (solid && solid !== 'alto') OB.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h });
+  return m;
+}
+function nkGround(x, z, w, d, y, color) {
+  var m = nkMesh(new THREE.PlaneGeometry(w, d), color, x, y, z);
+  m.rotation.x = -Math.PI / 2;
+  m.castShadow = false;
+}
+function nkRoof(cx, cz, w, d, h, rise, roof, trim) {
+  var run = w / 2, slope = Math.atan2(rise, run), length = Math.hypot(run, rise);
+  [-1, 1].forEach(function (side) {
+    var panel = nkBox(cx + side * run / 2, h + rise / 2 - 0.1, cz, length + 0.12, 0.2, d, roof, 'alto');
+    panel.rotation.z = -side * slope;
+    for (var row = 1; row <= 5; row++) {
+      var t = row / 6;
+      var tile = nkBox(cx + side * run * t, h + rise * (1 - t), cz, 0.1, 0.08, d, trim, false);
+      tile.rotation.z = -side * slope;
+    }
+  });
+  nkBox(cx, h + rise, cz, 0.24, 0.12, d, trim, false);
+}
+function nkHouse(house) {
+  var cx = house.x, cz = house.z, col = house.wall;
+  var W = house.w, D = house.d, T = 0.36, H = 4.65, door = 2.6, top = 2.65;
+  var s = cz < 0 ? 1 : -1;
   var zb = cz - s * D / 2, zf = cz + s * D / 2;
-  nkBox(cx, 0, zb, W, H, T, col, true);                                  /* fondo */
-  nkBox(cx - W / 2 + T / 2, 0, cz, T, H, D, col, true);                  /* lateral izquierdo */
-  nkBox(cx + W / 2 - T / 2, 0, cz, T, H, D, col, true);                  /* lateral derecho */
-  var wl = (W - door) / 2;
-  nkBox(cx - (door / 2 + wl / 2), 0, zf, wl, H, T, col, true);           /* fachada: izquierda de la puerta */
-  nkBox(cx + (door / 2 + wl / 2), 0, zf, wl, H, T, col, true);           /* fachada: derecha de la puerta */
-  nkBox(cx, door + 0.2, zf, door, H - door - 0.2, T, col, false);        /* dintel */
-  nkBox(cx, H, cz, W + 0.5, 0.3, D + 0.5, 0x6b3b2a, false);              /* tejado */
-  [-3, 3].forEach(function (dx) { nkBox(cx + dx, 1.3, zf + s * 0.02, 1.5, 1.1, 0.12, 0x9fd8f0, false); });  /* ventanas */
+  var wl = (W - door) / 2, dl = (D - door) / 2;
+  nkBox(cx, 0, zb, W, H, T, col, true);
+  nkBox(cx - s * (W - T) / 2, 0, cz, T, H, D, col, true);
+  [-1, 1].forEach(function (side) {
+    nkBox(cx + side * (door + wl) / 2, 0, zf, wl, H, T, col, true);
+    nkBox(cx + s * (W - T) / 2, 0, cz + side * (door + dl) / 2, T, H, dl, col, true);
+  });
+  nkBox(cx, top, zf, door, H - top, T, col, 'alto');
+  nkBox(cx + s * (W - T) / 2, top, cz, T, H - top, door, col, 'alto');
+  nkGround(cx, cz, W - T, D, 0.065, 0xad977e);
+  nkGround(cx, zf + s * 1.5, door, 3.2, 0.08, 0xe1c5a3);
+  nkGround(cx + s * (W / 2 + 1.2), cz, 2.6, door, 0.08, 0xe1c5a3);
+  [zf, zb].forEach(function (z) {
+    var shape = new THREE.Shape();
+    shape.moveTo(-W / 2, 0); shape.lineTo(W / 2, 0); shape.lineTo(0, 2.45); shape.closePath();
+    var gable = nkMesh(new THREE.ShapeGeometry(shape), col, cx, H, z);
+    gable.material.side = THREE.DoubleSide;
+    occluders.push(gable);
+  });
+  nkRoof(cx, cz, W + 1.05, D + 1.1, H, 2.65, house.roof, house.trim);
+  nkBox(cx, top, zf + s * 0.82, 3.5, 0.18, 1.8, house.trim, 'alto');
+  [-1, 1].forEach(function (side) {
+    var x = cx + side * 3.25;
+    var face = zf + s * T / 2;
+    [1.12, 3.17].forEach(function (y) {
+      nkBox(x, y, face, 2.6, 1.1, 0.16, 0xffe8ba, false);
+      [-0.48, 0.48].forEach(function (dx) {
+        nkBox(x + dx, y + 0.1, face + s * 0.09, 0.86, 0.9, 0.12, 0x44666c, false);
+      });
+    });
+    nkBox(x, 0.98, face + s * 0.1, 2.8, 0.13, 0.39, house.trim, false);
+  });
+  nkBox(cx, 4.38, cz, W - T, 0.18, D, 0xd0b89c, 'alto');
 }
-function nkCar(x, z, c) { return nkBox(x, 0, z, 4.2, 1.3, 1.9, c, true); }
+function nkFence(x, z, width) {
+  nkBox(x, 0, z, width, 1.22, 0.16, 0xe5d6ac, true);
+  for (var dx = -width / 2 + 0.18; dx < width / 2; dx += 0.43) {
+    nkBox(x + dx, 0.04, z, 0.11, 1.31, 0.24, 0xffeac3, false);
+  }
+}
+function nkTree(x, z, green) {
+  nkBox(x, 0, z, 0.66, 3.8, 0.66, 0x75503c, true);
+  [[0, 4.7, 0, 2.45], [-1.35, 4.1, 0.25, 1.6], [1.25, 4.35, -0.35, 1.75], [0.25, 5.8, 0.4, 1.52]].forEach(function (p, i) {
+    var crown = nkMesh(new THREE.IcosahedronGeometry(p[3], 1), i % 2 ? green : 0x6b8b48, x + p[0], p[1], z + p[2]);
+    crown.scale.y = 0.86;
+    occluders.push(crown);
+  });
+}
+function nkPlanter(x, z, flowers) {
+  nkBox(x, 0, z, 3.2, 0.66, 1.1, 0xaa7258, true);
+  nkBox(x, 0.66, z, 3.2, 0.08, 1.1, 0xe0aa79, 'alto');
+  [-1, 0, 1].forEach(function (dx) {
+    var bush = nkMesh(new THREE.IcosahedronGeometry(0.54, 1), 0x507744, x + dx, 0.93, z);
+    occluders.push(bush);
+    [-0.23, 0.18].forEach(function (px) {
+      nkMesh(new THREE.IcosahedronGeometry(0.15, 0), flowers, x + dx + px, 1.29, z + px);
+    });
+  });
+}
+function nkMailbox(x, z, s, color) {
+  nkBox(x, 0, z, 0.23, 0.95, 0.23, 0x735240, true);
+  nkBox(x, 0.92, z, 0.63, 0.44, 0.69, color, 'alto');
+  nkBox(x, 1.16, z + s * 0.35, 0.36, 0.057, 0.025, 0x403b35, false);
+  nkBox(x + 0.32, 1.28, z, 0.035, 0.28, 0.15, 0xe45f46, false);
+}
+function nkLamp(x, z, s) {
+  nkBox(x, 0, z, 0.57, 0.22, 0.57, 0x77736a, true);
+  nkBox(x, 0.22, z, 0.16, 4.65, 0.16, 0x3a494a, 'alto');
+  nkBox(x, 4.66, z + s * 0.65, 0.15, 0.15, 1.4, 0x3a494a, 'alto');
+  var lamp = nkBox(x, 4.47, z + s * 1.2, 0.5, 0.22, 0.77, 0xffcf84, 'alto');
+  lamp.material.emissive.setHex(0xb66d25);
+}
+function nkVehicle(x, z, w, d, color, trailer) {
+  var h = trailer ? 2.85 : 1.48;
+  nkBox(x, 0, z, w, h, d, color, true);
+  nkBox(x, h, z, w - 0.2, 0.16, d - 0.16, trailer ? 0xffe3b1 : color, 'alto');
+  [-1, 1].forEach(function (side) {
+    var edge = z + side * d / 2;
+    nkBox(x, 0.53, edge, w - 0.1, 0.16, 0.08, trailer ? 0xba5343 : 0xe5c79c, false);
+    [-1, 1].forEach(function (end) {
+      var tire = nkMesh(new THREE.CylinderGeometry(0.44, 0.44, 0.17, 14), 0x2b2b2c, x + end * w * 0.31, 0.43, edge);
+      tire.rotation.x = Math.PI / 2;
+      nkBox(x + end * w * 0.24, h - 0.77, edge, w * 0.25, 0.56, 0.09, 0x45727a, false);
+    });
+  });
+  [-1, 1].forEach(function (end) {
+    nkBox(x + end * w / 2, 0.3, z, 0.15, 0.2, d + 0.08, 0x988f7c, false);
+    [-0.61, 0.61].forEach(function (dz) {
+      nkBox(x + end * w / 2, 0.67, z + dz, 0.1, 0.25, 0.35, end < 0 ? 0xffd595 : 0xc34637, false);
+    });
+  });
+}
+function nkShed(x, z) {
+  nkBox(x, 0, z, 3.5, 2.45, 2.8, 0x9b6149, true);
+  nkRoof(x, z, 3.9, 3.18, 2.45, 0.95, 0x523e36, 0x705143);
+  [-1, 1].forEach(function (s) {
+    nkBox(x, 0.14, z + s * 1.4, 1.54, 1.85, 0.11, 0x593c35, false);
+    for (var dx = -0.55; dx <= 0.56; dx += 0.22) {
+      nkBox(x + dx, 0.16, z + s * 1.49, 0.035, 1.81, 0.05, 0xb8825d, false);
+    }
+  });
+}
+function nkSky() {
+  var sky = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 vDir; void main(){ vec3 d = normalize(vDir); float up = clamp(d.y,0.0,1.0);' +
+      'vec3 color = mix(vec3(1.0,.76,.51), vec3(.52,.68,.87), smoothstep(0.0,.68,up));' +
+      'float sun = dot(d,normalize(vec3(.85,.21,.31))); color += vec3(.45,.18,.04)*pow(max(sun,0.0),14.0);' +
+      'color = mix(color,vec3(1.0,.94,.72),smoothstep(.9982,.9994,sun)); gl_FragColor = vec4(color,1.0); }'
+  }));
+  CUR.add(sky);
+}
 function buildNuketown() {
-  var lawn = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), new THREE.MeshLambertMaterial({ color: 0x4f8f45 }));
-  lawn.rotation.x = -Math.PI / 2; lawn.position.y = 0.01; lawn.receiveShadow = true; CUR.add(lawn);
-  var road = new THREE.Mesh(new THREE.PlaneGeometry(70, 9), new THREE.MeshLambertMaterial({ color: 0x3a3d40 }));
-  road.rotation.x = -Math.PI / 2; road.position.y = 0.02; CUR.add(road);
-  var walk = new THREE.Mesh(new THREE.PlaneGeometry(70, 1.2), new THREE.MeshLambertMaterial({ color: 0x9a9284 }));
-  walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.03, -10); CUR.add(walk);
-  var colors = [0xf1efe6, 0xd9cdb5, 0xe6eef2, 0xf3e3c9, 0xdfe8d6, 0xeeeeee], n = 0;
-  [-10, 10].forEach(function (cz) { [-14, 0, 14].forEach(function (cx) { nkHouse(cx, cz, colors[n++ % colors.length]); }); });
-  nkCar(-7, -2.4, 0x2c5fa8); nkCar(7, 2.4, 0xb8232a); nkCar(-7, 2.6, 0xe6e6e6);
-  nkBox(0, 0, 0, 1.2, 1.1, 1.2, 0x7a7a7a, true);                         /* buzón central */
-  nkBox(0, -31, 0, 64, 3, 0.6, 0x2e2e2e, true); nkBox(0, 31, 0, 64, 3, 0.6, 0x2e2e2e, true);
-  nkBox(-31, 0, 0, 0.6, 3, 64, 0x2e2e2e, true); nkBox(31, 0, 0, 0.6, 3, 64, 0x2e2e2e, true);
+  nkSky();
+  nkGround(0, 0, 82, 82, 0.01, 0x92a45c);
+  nkGround(0, 0, 62, 10, 0.025, 0x4b4b50);
+  [-1, 1].forEach(function (s) {
+    nkGround(0, s * 6, 62, 2, 0.046, 0xc4ab98);
+    nkGround(0, s * 5.03, 62, 0.15, 0.055, 0xf0d2ab);
+    for (var x = -28; x <= 28; x += 4) nkGround(x, s * 6, 0.04, 1.84, 0.055, 0x937b6c);
+  });
+  for (var x = -27; x <= 27; x += 3) {
+    nkGround(x, -0.16, 1.4, 0.11, 0.037, 0xf3bc61);
+    nkGround(x, 0.16, 1.4, 0.11, 0.037, 0xf3bc61);
+  }
+  CURM.houses.forEach(function (house, i) {
+    var s = house.z < 0 ? 1 : -1;
+    nkGround(house.x, -s * 15, 27, 16, 0.035, house.lawn);
+    nkHouse(house);
+    nkFence(house.x - 9.5, -s * 8.6, 4.6);
+    nkFence(house.x + 9.5, -s * 8.6, 4.6);
+    nkMailbox(house.x - s * 2.6, -s * 7.9, s, house.trim);
+    nkPlanter(house.x - s * 8, house.z + s * 2, i ? 0xffc557 : 0xec806f);
+    nkTree(house.x - s * 8.4, house.z - s * 4.9, i ? 0xb48547 : 0x688e51);
+    nkTree(house.x + s * 10.7, house.z - s * 5.8, i ? 0xb7924e : 0x87a34b);
+  });
+  nkVehicle(-3.4, 0.4, 7.8, 3.1, 0xe7bc80, true);
+  nkVehicle(-13.6, -3.2, 4.5, 2.02, 0x488f91, false);
+  nkVehicle(16, 3.1, 4.5, 2.02, 0xb94c45, false);
+  nkShed(8.8, 0.3);
+  [[-12.4, 5.3], [15, -5.3]].forEach(function (p) { nkLamp(p[0], p[1], p[1] > 0 ? -1 : 1); });
+  [[-12, 13], [12, -13], [-10.2, 3.3], [15, -3.15]].forEach(function (p, i) {
+    nkBox(p[0], 0, p[1], 2.45, i < 2 ? 1.25 : 0.9, 1.35, i < 2 ? 0xa57247 : 0xa58773, true);
+    nkBox(p[0], i < 2 ? 1.25 : 0.9, p[1], 2.45, 0.09, 1.35, 0xddb488, 'alto');
+  });
+  [-1, 1].forEach(function (s) {
+    nkBox(0, 0, s * 30, 60.6, 2, 0.32, 0xa39179, true);
+    nkBox(s * 30, 0, 0, 0.32, 2, 60.6, 0xa39179, true);
+  });
 }
-MAPS.push({ key: 'nuketown', name: 'NUKETOWN', sub: 'Barrio residencial · seis casas', accent: '#e8b84a', build: 'buildNuketown',
-  desc: 'Seis casas iguales con jardín, una calle central y coches aparcados. Los dos equipos se miran desde cada lado.',
-  tone: { bg: 0x9cc7e8, hemi: 0xfff1d6, gnd: 0x4f8f45, hI: 1.0, sun: 0xffe2b0, sI: 0.7, sp: [20, 30, 10], pl: 0xfff1d6, pI: 0.3, pY: 6, fog: [30, 90], pk: 0.2 } });
+MAPS.push({ key: 'nuketown', name: 'NUKETOWN', sub: 'Dos casas · calle al atardecer', accent: '#e8b84a', build: 'buildNuketown',
+  desc: 'Dos casas de colores con entradas laterales, jardines y una calle donde la caravana y el cobertizo sirven de cobertura.',
+  houses: [
+    { x: 1, z: -13, w: 11, d: 8.8, wall: 0x66b9ae, roof: 0x3f5959, trim: 0x65807a, lawn: 0x83a868, mini: '#579e9c' },
+    { x: -1, z: 13, w: 11, d: 8.8, wall: 0xf4c467, roof: 0x884837, trim: 0xb17855, lawn: 0xb0a353, mini: '#dcab54' }
+  ],
+  tone: { bg: 0xf9bd8c, hemi: 0xffe7cc, gnd: 0x9c825c, hI: 0.96, sun: 0xffd196, sI: 1.05, sp: [34, 24, 14], pl: 0xffe7cc, pI: 0.15, pY: 6, fog: [36, 93], pk: 0 } });
 
 /* ---------------- Entrada ---------------- */
 window.addEventListener('keydown', function (e) {
