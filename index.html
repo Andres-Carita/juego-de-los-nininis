@@ -75,16 +75,16 @@
 .pvCol.A { border-top-color: #4aa8ff; } .pvCol.B { border-top-color: #e0382d; }
 .pvCol h3 { margin: 0 0 6px; font: 400 24px var(--disp); letter-spacing: .06em; display: flex; justify-content: space-between; }
 .pvCol.A h3 { color: #5db6ff; } .pvCol.B h3 { color: #ff5a4d; }
-.pvRow { display: grid; grid-template-columns: 34px 1fr 40px 40px 92px; gap: 6px; align-items: center; padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
-.pvRow.hd { font-size: 11px; opacity: .6; text-transform: uppercase; letter-spacing: .08em; border-bottom: 2px solid rgba(255,255,255,.25); }
-.pvRow img { width: 30px; height: 30px; object-fit: contain; background: rgba(255,255,255,.12); border-radius: 3px; }
-.pvRow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.pvRow .nm small { opacity: .55; font-weight: 400; margin-left: 4px; }
-.pvRow .n { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pvRow .wp { font-size: 11px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pvRow.me { background: #ffd23f; color: #14181a; }
-.pvRow.me .wp { opacity: 1; }
-.pvRow.dead { opacity: .5; }
+.pvSb { display: grid; grid-template-columns: 34px 1fr 40px 40px 92px; gap: 6px; align-items: center; padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.pvSb.hd { font-size: 11px; opacity: .6; text-transform: uppercase; letter-spacing: .08em; border-bottom: 2px solid rgba(255,255,255,.25); }
+.pvSb img { width: 30px; height: 30px; object-fit: contain; background: rgba(255,255,255,.12); border-radius: 3px; }
+.pvSb .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.pvSb .nm small { opacity: .55; font-weight: 400; margin-left: 4px; }
+.pvSb .n { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pvSb .wp { font-size: 11px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvSb.me { background: #ffd23f; color: #14181a; }
+.pvSb.me .wp { opacity: 1; }
+.pvSb.dead { opacity: .5; }
 .pvMvp { margin: 10px 0 4px; padding: 8px 12px; background: #14181a; color: #ffd23f; font: 400 24px var(--disp); letter-spacing: .06em; text-align: center; }
 .pvMvp img { width: 44px; height: 44px; object-fit: contain; vertical-align: middle; margin-right: 8px; background: rgba(255,255,255,.15); border-radius: 4px; }
 #ovPvp .pvTbl { width: 100%; margin: 8px 0; }
@@ -97,7 +97,7 @@
 #pvWarn.go { animation: pvWarn 3.2s ease-out forwards; }
 #pvWarn small { display: block; font-size: .42em; letter-spacing: .12em; opacity: .9; }
 @keyframes pvWarn { 0% { opacity: 0; transform: scale(1.6); } 10% { opacity: 1; transform: scale(1); } 20% { transform: scale(1.06); } 30% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
-@media (max-width: 720px) { .pvTbl { grid-template-columns: 1fr; } .pvRow { grid-template-columns: 30px 1fr 34px 34px 70px; } }
+@media (max-width: 720px) { .pvTbl { grid-template-columns: 1fr; } .pvSb { grid-template-columns: 30px 1fr 34px 34px 70px; } }
 .pvChars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
 .pvChar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 2px solid #14181a; background: #f1efe6; cursor: pointer; }
 .pvChar img { width: 100%; max-width: 62px; aspect-ratio: 1; object-fit: contain; }
@@ -7781,10 +7781,10 @@ function pvTableHtml() {
   return ['a', 'b'].map(function (t) {
     var L = t.toUpperCase();
     var rows = pvRank(PV.ents.filter(function (e) { return e.team === t; })).map(function (e) {
-      return '<div class="pvRow' + (e === PV.me ? ' me' : '') + (e.dead ? ' dead' : '') + '"><img src="' + pvEsc(CHARS[e.c].img) + '" alt=""><div class="nm">' + pvEsc(pvName(e)) +
+      return '<div class="pvSb' + (e === PV.me ? ' me' : '') + (e.dead ? ' dead' : '') + '"><img src="' + pvEsc(CHARS[e.c].img) + '" alt=""><div class="nm">' + pvEsc(pvName(e)) +
         (e.kind === 'ai' ? '<small>IA</small>' : '') + '</div><div class="n">' + e.kills + '</div><div class="n">' + e.deaths + '</div><div class="wp">' + pvEsc((WEAPONS[e.w] || {}).name || e.w) + '</div></div>';
     }).join('');
-    return '<div class="pvCol ' + L + '"><h3><span>EQUIPO ' + L + '</span><span>' + PV.score[t] + '</span></h3><div class="pvRow hd"><span></span><span>Jugador</span><span class="n">Bajas</span><span class="n">Muert.</span><span>Arma</span></div>' + rows + '</div>';
+    return '<div class="pvCol ' + L + '"><h3><span>EQUIPO ' + L + '</span><span>' + PV.score[t] + '</span></h3><div class="pvSb hd"><span></span><span>Jugador</span><span class="n">Bajas</span><span class="n">Muert.</span><span>Arma</span></div>' + rows + '</div>';
   }).join('');
 }
 function pvTabShow(on) {
