@@ -8336,7 +8336,9 @@ function pvAgain() {
 /* Texturas del mapa dibujadas con canvas, en tonos claros: se multiplican por el color de cada pieza.
    Cada tipo tiene un tamaño de baldosa en metros, y las UV se escalan al tamaño real de la pieza para que no se estiren. */
 var NK_TILE = { siding: 2, brick: 2, wood: 1.6, roof: 1.6, grass: 3, asphalt: 4, walk: 2, metal: 2, bark: 1, glass: 1.2 };
-var NK_TEXKIND = {}, NK_TEXC = {};
+var NK_TEXKIND = {}, NK_TEXC = {}, NK_MATS = {}, NK_LOADED = {};
+/* Estas texturas traen su propio color: el color de la pieza solo las matiza */
+var NK_NATURAL = { brick: 1, grass: 1, asphalt: 1, walk: 1, bark: 1 };
 function nkTexture(kind) {
   if (NK_TEXC[kind]) return NK_TEXC[kind];
   var S = 256, c = mkCanvas(S, S), x = c.getContext('2d'), r = srnd(kind.length * 977 + kind.charCodeAt(0) * 31), i, k, y;
@@ -8402,7 +8404,15 @@ function nkTexture(kind) {
     for (i = 0; i < 3; i++) { x.beginPath(); x.moveTo(40 + i * 70, 0); x.lineTo(70 + i * 70, 0); x.lineTo(10 + i * 70, S); x.lineTo(-20 + i * 70, S); x.closePath(); x.fill(); }
   }
   var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  return (NK_TEXC[kind] = t);
+  NK_TEXC[kind] = t;
+  /* Si existe la imagen hecha con IA (texturas/<tipo>.jpg), sustituye a la dibujada sin recargar nada; si falta, queda la de código */
+  var im = new Image();
+  im.onload = function () {
+    t.image = im; t.needsUpdate = true; NK_LOADED[kind] = true;
+    if (NK_NATURAL[kind]) (NK_MATS[kind] || []).forEach(function (m) { m.color.copy(m.userData.c0).lerp(new THREE.Color(0xffffff), 0.7); });
+  };
+  im.src = 'texturas/' + kind + '.jpg';
+  return t;
 }
 function nkUV(geo, kind) {
   var T = NK_TILE[kind], uv = geo.attributes.uv; if (!uv) return;
@@ -8419,7 +8429,11 @@ function nkUV(geo, kind) {
 }
 function nkMesh(geometry, color, x, y, z) {
   var mat = new THREE.MeshLambertMaterial({ color: color }), kind = NK_TEXKIND[color];
-  if (kind && geometry.attributes.uv) { mat.map = nkTexture(kind); nkUV(geometry, kind); }
+  if (kind && geometry.attributes.uv) {
+    mat.map = nkTexture(kind); nkUV(geometry, kind);
+    mat.userData.c0 = new THREE.Color(color); (NK_MATS[kind] = NK_MATS[kind] || []).push(mat);
+    if (NK_LOADED[kind] && NK_NATURAL[kind]) mat.color.copy(mat.userData.c0).lerp(new THREE.Color(0xffffff), 0.7);
+  }
   var m = new THREE.Mesh(geometry, mat);
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; CUR.add(m);
   return m;
