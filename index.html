@@ -22,35 +22,100 @@
 .mapcard[aria-checked="true"] { animation: pulseGlow 2s infinite; }
 .diffbtn:hover { transform: translateY(-2px); }
 
+/* Pausa más corta */
+.pauseSheet { padding: 14px 24px 16px; }
+.pauseSheet h1 { margin: 4px 0 2px; font-size: clamp(40px, 8vh, 56px); }
+.pauseSheet p.best { margin: 2px 0 4px; }
+.pauseSheet .ctrl-panel { margin-top: 6px; }
+.pauseSheet .ajustes-slot .sens { margin: 3px 0; }
+.pauseBtns { margin-top: 10px; }
+.pauseBtns .btn { font-size: 20px; padding: 6px 16px 7px; }
+.pauseBtns #btnResume { flex: 1 1 100%; font-size: 26px; }
+.pauseBtns #btnQuit, .pauseBtns #btnPvpLoad, .pauseBtns #btnFsB { flex: 1 1 auto; }
+/* Resultado de PVP */
+.overlay.mid .sheet.pvpRes { max-width: 520px; text-align: center; border-width: 5px; transform: rotate(-1deg); background: repeating-linear-gradient(135deg, var(--paper) 0 18px, var(--paper-2) 18px 20px); }
+.pvpRes .formno { text-align: center; letter-spacing: .2em; }
+.pvpRes h1 { font-size: clamp(54px, 13vw, 92px); margin: 10px 0 6px; line-height: .92; color: var(--ink); text-shadow: 5px 5px 0 var(--stamp); animation: popIn .5s cubic-bezier(.2,1.6,.4,1) both; }
+.pvpRes h1.win { color: #1f9a57; text-shadow: 5px 5px 0 var(--ink); }
+.pvpRes h1.lose { color: var(--stamp); text-shadow: 5px 5px 0 var(--ink); }
+.pvpRes p.best { font: 26px var(--disp); letter-spacing: .1em; margin: 4px auto 10px; padding: 6px 10px; background: var(--ink); color: var(--paper); max-width: none; }
+.pvpRes .btnrow { justify-content: center; }
+.pvpRes #btnPvpAgain { flex: 1 1 100%; font-size: 30px; }
+@keyframes popIn { 0% { transform: scale(.4) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 /* Lobby de PVP */
-.pvLobby { max-width: min(980px, 96vw); max-height: 96vh; overflow: auto; }
-.pvLobby h1 { margin: 2px 0 6px; font-size: 40px; }
+.sheet.pvLobby { max-width: min(1180px, 96vw); max-height: 100%; overflow: auto; padding: 10px 22px 12px; transform: none; margin: auto; }
+.pvLobby .pvHead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; justify-content: space-between; border-bottom: 4px solid var(--ink); padding-bottom: 6px; }
+.pvLobby .pvHead .formno { margin: 0; }
+.pvHead > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.pvLobby .pvHead .formno { font-size: 11px; padding: 2px 7px; }
+#ovLoad { padding: 6px 2%; }
+.pvLobby h1 { margin: 0; font-size: clamp(34px, 6vh, 52px); line-height: .95; }
 .pvLobby .btnrow { margin-top: 6px; }
-.pvNet { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0; }
+.pvNet { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 0; align-items: center; }
+.pvNet .btn { font-size: 17px; padding: 5px 14px 6px; border-width: 3px; box-shadow: 3px 3px 0 var(--ink); }
 .pvJoin { display: flex; gap: 6px; }
-.pvJoin input { font: 16px "Special Elite", monospace; padding: 8px; width: 120px; text-transform: uppercase; background: #f1efe6; color: #14181a; border: 2px solid #14181a; }
-.pvTeams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
-.pvTeam { border: 2px solid #14181a; padding: 8px; background: rgba(241,239,230,.06); }
-.pvTeam h3 { margin: 0 0 6px; font-family: Anton, Impact, sans-serif; letter-spacing: .05em; }
-.pvRow { font: 14px "Special Elite", monospace; padding: 4px 6px; border-bottom: 1px dashed rgba(241,239,230,.25); }
-.pvRow.me { background: rgba(224,56,45,.18); }
-.pvRow b { font-weight: 700; }
-.pvChars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
-.pvChar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 2px solid #14181a; background: #f1efe6; cursor: pointer; }
-.pvChar img { width: 100%; max-width: 62px; aspect-ratio: 1; object-fit: contain; }
-.pvChar span { font: 11px "Special Elite", monospace; color: #14181a; text-align: center; overflow-wrap: anywhere; }
-.pvChar.on { outline: 4px solid #e0382d; outline-offset: 1px; }
-.pvGun { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr); gap: 12px; align-items: center; }
-#pvPrev { width: 100%; height: 150px; background: radial-gradient(circle at 50% 40%, #2a3638, #0c1011); border: 2px solid #14181a; }
-.pvName { font: 30px Anton, Impact, sans-serif; letter-spacing: .04em; }
-.pvRar { font: 13px "Special Elite", monospace; margin: 2px 0 6px; }
-.pvDesc { font: 14px "Special Elite", monospace; margin: 0 0 8px; opacity: .85; }
-#pvWeapon { font: 15px "Special Elite", monospace; padding: 6px; width: 100%; margin-bottom: 8px; }
-.pvAsp { display: flex; gap: 6px; }
-.pvAsp button { flex: 1; font: 14px Anton, Impact, sans-serif; padding: 8px; border: 2px solid #14181a; background: #f1efe6; cursor: pointer; }
-.pvAsp button.on { background: #e0382d; color: #f1efe6; }
-.pvTeam button:disabled, .pvChar:disabled { opacity: .4; cursor: default; }
-@media (max-width: 720px) { .pvTeams, .pvGun { grid-template-columns: 1fr; } .pvChars { grid-template-columns: repeat(4, 1fr); } }
+.pvJoin input { font: 16px var(--body); padding: 5px 8px; width: 110px; text-transform: uppercase; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); }
+.pvLobby .best#pvMsg { margin: 4px 0 0; min-height: 0; font-size: 13px; }
+.pvLobby .best#pvMsg:empty { display: none; }
+.pvTeams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+.pvTeam { --tc: #2f7fc8; border: 3px solid var(--ink); background: color-mix(in srgb, var(--tc) 10%, var(--paper)); display: flex; flex-wrap: wrap; align-items: stretch; box-shadow: 4px 4px 0 var(--ink); }
+.pvTeam.tb { --tc: var(--stamp); }
+.pvTeam h3 { margin: 0; padding: 4px 12px; font: 22px var(--disp); letter-spacing: .08em; background: var(--tc); color: #fff; display: flex; align-items: center; flex: 0 0 100%; justify-content: space-between; text-shadow: 2px 2px 0 rgba(0,0,0,.35); box-sizing: border-box; }
+.pvTeam h3 button { font: 14px var(--disp); letter-spacing: .06em; padding: 2px 10px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; text-shadow: none; }
+.pvTeam h3 button:disabled { opacity: .45; cursor: default; }
+.pvSlots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 6px; flex: 1 1 100%; }
+.pvRow { font: 12px/1.15 var(--body); padding: 3px 5px; min-height: 34px; box-sizing: border-box; border: 2px solid var(--ink); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.pvRow b { font: 14px var(--disp); letter-spacing: .04em; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvRow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; font-size: 11px; }
+.pvRow.me { background: var(--tc, var(--stamp)); color: #fff; border-color: var(--ink); }
+.pvRow.free { border: 2px dashed #4b5552; background: transparent; color: #4b5552; align-items: center; font-size: 12px; letter-spacing: .1em; }
+.pvMain { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.pvSec { margin: 0 0 5px; font: 18px var(--disp); letter-spacing: .1em; border-bottom: 3px solid var(--ink); padding-bottom: 1px; display: flex; justify-content: space-between; align-items: baseline; }
+.pvChars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.pvChar { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 4px 3px 3px; border: 3px solid var(--ink); background: linear-gradient(180deg, var(--paper) 0%, var(--paper-2) 100%); cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.pvChar:hover { transform: translateY(-2px); box-shadow: 3px 3px 0 var(--ink); }
+.pvChar img { width: 100%; height: clamp(44px, 11vh, 104px); object-fit: contain; display: block; }
+.pvChar span { font: 13px var(--disp); letter-spacing: .05em; color: var(--ink); text-align: center; overflow-wrap: anywhere; line-height: 1.05; }
+.pvChar.on { border-color: var(--stamp); background: #fff; outline: 3px solid var(--ink); outline-offset: 0; box-shadow: 0 0 0 3px var(--stamp), 4px 4px 0 3px var(--ink); z-index: 1; }
+.pvChar.on span { background: var(--stamp); color: #fff; width: calc(100% + 6px); margin: 0 -3px -3px; padding: 2px 0; }
+.pvChar.on::after { content: "TÚ"; position: absolute; top: -9px; right: -7px; background: var(--ink); color: var(--paper); font: 12px var(--disp); letter-spacing: .08em; padding: 1px 6px; }
+.pvGun { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#pvPrev { width: 100%; height: clamp(90px, 20vh, 200px); background: radial-gradient(circle at 50% 42%, #3b4d50, #0c1011 75%); border: 3px solid var(--ink); display: block; box-sizing: border-box; }
+.pvGunTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pvName { white-space: nowrap; font: clamp(22px, 4vh, 32px) var(--disp); letter-spacing: .04em; line-height: 1; }
+.pvRar { font: 15px var(--disp); letter-spacing: .1em; padding: 1px 8px 2px; border: 2px solid currentColor; background: var(--ink); }
+.pvDesc { font: 13px/1.3 var(--body); margin: 0; opacity: .85; max-width: none; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+#pvWeapon { font: 15px var(--body); padding: 4px; width: 100%; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+.pvAsp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pvAsp button { --pc: #6f8a85; display: flex; align-items: center; justify-content: center; gap: 8px; font: 14px var(--disp); letter-spacing: .08em; padding: 0 8px 0 0; height: clamp(38px, 7vh, 52px); border: 3px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; overflow: hidden; transition: transform .12s; }
+.pvAsp button b { font: 30px var(--disp); font-weight: 400; align-self: stretch; display: flex; align-items: center; justify-content: center; width: 42px; background: var(--pc); color: #fff; text-shadow: 2px 2px 0 rgba(0,0,0,.35); }
+.pvAsp button[data-a="2"] { --pc: #2f7fc8; }
+.pvAsp button[data-a="3"] { --pc: #d99a1e; }
+.pvAsp button:hover { transform: translateY(-2px); }
+.pvAsp button.on { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 3px var(--stamp); }
+.pvLobby .pvGo { display: flex; gap: 12px; margin-top: 10px; align-items: center; }
+.pvLobby #btnPvpGo { flex: 1; font-size: clamp(28px, 5vh, 42px); padding: 4px 20px 6px; letter-spacing: .16em; animation: pulseGlow 1.8s infinite; }
+.pvLobby #btnPvpBack { font-size: 20px; }
+@media (max-height: 760px) { .pvDesc { display: none; } }
+@media (max-width: 1000px), (max-height: 680px) {
+  .sheet.pvLobby { padding: 8px 14px 10px; }
+  .sheet.pvLobby h1 { font-size: 30px; text-shadow: 2px 2px 0 var(--stamp); }
+  .pvLobby .pvHead .formno { display: none; }
+  .pvRow.free { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
+  .pvNet .btn { padding: 3px 10px 4px; }
+  .pvJoin input { padding: 3px 6px; width: 90px; }
+  .pvSec { font-size: 15px; margin-bottom: 3px; }
+  .pvGun, .pvMain { gap: 4px; }
+  .pvMain { gap: 10px; }
+  .pvChars { gap: 5px; }
+  .pvChar span { font-size: 11px; }
+  .pvRow { min-height: 30px; } .pvRow span { display: none; }
+  .pvTeam h3 { font-size: 18px; padding: 2px 10px; }
+  .pvTeams { margin: 6px 0; }
+  .pvLobby .pvGo { margin-top: 6px; }
+  .pvNet .btn { font-size: 15px; }
+}
+@media (max-width: 720px) { .pvMain { grid-template-columns: 1fr; } .pvSlots { grid-template-columns: repeat(2, 1fr); } }
 </style></head><body>
 <title>Operación Nini</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -237,6 +302,14 @@ body {
 .mgrp { margin-top: 12px; }
 .mgrp-lab { margin: 0; font-family: var(--disp); font-weight: 400; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #4b5552; border-bottom: 1px dashed #4b5552; padding-bottom: 2px; }
 .mgrp .btnrow { margin-top: 6px; }
+.btn.bigmode, .btn.submode { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px; line-height: 1.05; }
+.btn small { font: 13px var(--body); letter-spacing: .02em; text-transform: none; opacity: .85; }
+.btn.bigmode { flex: 1 1 100%; font-size: 34px; padding: 12px 24px 12px; border-width: 5px; box-shadow: 7px 7px 0 var(--ink); animation: pulseGlow 2.2s infinite; background: linear-gradient(180deg, var(--stamp) 0%, var(--stamp-deep) 100%); }
+.btn.bigmode small { font-size: 15px; opacity: 1; color: #ffe9e6; }
+.btn.bigmode::after { content: "\25B6"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%); font-size: 34px; opacity: .85; }
+.btn.submode { flex: 1 1 calc(50% - 10px); font-size: 20px; padding: 6px 14px 7px; }
+.btn.submode small { color: #4b5552; opacity: 1; font-size: 12px; }
+.btn.submode:disabled small { opacity: .6; }
 /* Bloque de ajustes reutilizado en el menú y en la pausa (se mueve entre los dos) */
 .ajustes { margin-top: 4px; }
 .ctrl-panel { margin-top: 10px; }
@@ -737,10 +810,10 @@ body {
         <div class="mgrp">
           <h3 class="mgrp-lab">Jugar</h3>
           <div class="btnrow">
-            <button class="btn" id="btnStory" disabled>MODO HISTORIA</button>
+            <button class="btn bigmode" id="btnStory" disabled><span class="bt">MODO HISTORIA</span><small>Historia · 5 fases con compañeros</small></button>
             <button class="btn ghost" id="btnNew" hidden>NUEVA HISTORIA</button>
-            <button class="btn ghost" id="btnSurv" disabled>ZOMBIES</button>
-            <button class="btn ghost" id="btnPvp" disabled>PVP · NUKETOWN 5 CONTRA 5</button>
+            <button class="btn ghost submode" id="btnSurv" disabled><span class="bt">ZOMBIES</span><small>Zombies · aguanta rondas</small></button>
+            <button class="btn ghost submode" id="btnPvp" disabled><span class="bt">PVP</span><small>PVP · 5 contra 5 en Nuketown</small></button>
           </div>
         </div>
         <div class="mgrp">
@@ -809,11 +882,10 @@ body {
   </div>
 
   <div class="overlay mid" id="ovPause" hidden>
-    <div class="sheet">
+    <div class="sheet pauseSheet">
       <div class="formno">Descanso reglamentario</div>
       <h1>PAUSA</h1>
-      <p>Nadie te ha contratado todavía. Haz clic para volver a la oficina.</p>
-      <p class="best" id="pauseInfo"></p>
+      <p class="best" id="pauseInfo">Nadie te ha contratado todavía.</p>
       <div class="ajustes-slot" id="slotPause"></div>
       <details class="ctrl-panel">
         <summary>CONTROLES</summary>
@@ -832,8 +904,7 @@ body {
           <dt>L · N</dt><dd>Pantalla completa · Minimapa</dd>
         </dl>
       </details>
-      <p class="best">El Nivel de nini es tu vida. Si llega a 0, te contratan.</p>
-      <div class="btnrow">
+      <div class="btnrow pauseBtns">
         <button class="btn" id="btnResume">SEGUIR RECHAZANDO</button>
         <button class="btn ghost" id="btnPvpLoad" hidden>CAMBIAR ARSENAL</button>
         <button class="btn ghost" id="btnFsB" hidden>PANTALLA COMPLETA</button>
@@ -844,34 +915,38 @@ body {
 
   <div class="overlay" id="ovLoad" hidden>
     <div class="sheet pvLobby">
-      <div class="formno">PVP · NUKETOWN · 5 CONTRA 5</div>
-      <h1>LOBBY</h1>
-      <div class="pvNet" id="pvLobbyNet">
-        <button class="btn" id="pvSolo" type="button">JUGAR SOLO (CONTRA LA IA)</button>
-        <button class="btn ghost" id="pvCreate" type="button">CREAR SALA ONLINE</button>
-        <div class="pvJoin"><input type="text" id="pvCode" maxlength="6" placeholder="CÓDIGO" autocomplete="off"><button class="btn ghost" id="pvJoinBtn" type="button">UNIRSE</button></div>
+      <div class="pvHead">
+        <div><div class="formno">PVP · NUKETOWN · 5 CONTRA 5</div><h1>LOBBY</h1></div>
+        <div class="pvNet" id="pvLobbyNet">
+          <button class="btn" id="pvSolo" type="button">JUGAR SOLO (CONTRA LA IA)</button>
+          <button class="btn ghost" id="pvCreate" type="button">CREAR SALA ONLINE</button>
+          <div class="pvJoin"><input type="text" id="pvCode" maxlength="6" placeholder="CÓDIGO" autocomplete="off"><button class="btn ghost" id="pvJoinBtn" type="button">UNIRSE</button></div>
+        </div>
       </div>
       <p class="best" id="pvMsg"></p>
       <div class="pvTeams" id="pvTeams">
-        <div class="pvTeam"><h3>EQUIPO A</h3><div id="pvListA"></div><button class="btn ghost" id="pvToA" type="button">ENTRAR EN A</button></div>
-        <div class="pvTeam"><h3>EQUIPO B</h3><div id="pvListB"></div><button class="btn ghost" id="pvToB" type="button">ENTRAR EN B</button></div>
+        <div class="pvTeam ta"><h3>EQUIPO A <button id="pvToA" type="button">ENTRAR EN A</button></h3><div class="pvSlots" id="pvListA"></div></div>
+        <div class="pvTeam tb"><h3>EQUIPO B <button id="pvToB" type="button">ENTRAR EN B</button></h3><div class="pvSlots" id="pvListB"></div></div>
       </div>
-      <div class="pvChars" id="pvChars"></div>
-      <div class="pvGun" id="pvRow">
-        <canvas id="pvPrev"></canvas>
-        <div class="pvInfo">
-          <div class="pvName" id="pvGunName"></div>
-          <div class="pvRar" id="pvGunRar"></div>
+      <div class="pvMain">
+        <div>
+          <h2 class="pvSec">ELIGE PERSONAJE</h2>
+          <div class="pvChars" id="pvChars"></div>
+        </div>
+        <div class="pvGun" id="pvRow">
+          <h2 class="pvSec">TU ARMA</h2>
+          <canvas id="pvPrev"></canvas>
+          <div class="pvGunTop"><div class="pvName" id="pvGunName"></div><div class="pvRar" id="pvGunRar"></div></div>
           <p class="pvDesc" id="pvGunDesc"></p>
           <select id="pvWeapon" aria-label="Arma"></select>
-          <div class="pvAsp" id="pvAsp"><button type="button" data-a="1">FASE 1</button><button type="button" data-a="2">FASE 2</button><button type="button" data-a="3">FASE 3</button></div>
+          <div class="pvAsp" id="pvAsp"><button type="button" data-a="1"><b>1</b>FASE</button><button type="button" data-a="2"><b>2</b>FASE</button><button type="button" data-a="3"><b>3</b>FASE</button></div>
         </div>
       </div>
-      <div class="btnrow"><button class="btn" id="btnPvpGo" type="button">JUGAR</button><button class="btn ghost" id="btnPvpBack" type="button">VOLVER</button></div>
+      <div class="pvGo"><button class="btn" id="btnPvpGo" type="button">JUGAR</button><button class="btn ghost" id="btnPvpBack" type="button">VOLVER</button></div>
     </div>
   </div>
   <div class="overlay mid" id="ovPvp" hidden>
-    <div class="sheet">
+    <div class="sheet pvpRes">
       <div class="formno">Fin de la partida</div>
       <h1 id="pvpResTit">PVP</h1>
       <p class="best" id="pvpResSub"></p>
@@ -6894,7 +6969,7 @@ function retry() {
 }
 function refreshMenu() {
   var s = loadSave();
-  $('btnStory').textContent = s ? 'CONTINUAR · FASE ' + (s.phase + 1) + (s.wip > 1 ? ' · RONDA ' + s.wip : '') : 'MODO HISTORIA';
+  document.querySelector('#btnStory .bt').textContent = s ? 'CONTINUAR · FASE ' + (s.phase + 1) + (s.wip > 1 ? ' · RONDA ' + s.wip : '') : 'MODO HISTORIA';
   $('btnNew').hidden = !s;
   $('bestLine').textContent = best ? 'Mejor puntuación: ' + best : 'Todavía no has rechazado ninguna oferta.';
 }
@@ -7330,6 +7405,7 @@ function pvpEnd(w) {
   G.state = 'win'; mouseDown = false; P.down = true;
   if (document.pointerLockElement) document.exitPointerLock();
   $('pvpResTit').textContent = (w === 'a' || w === 'b') ? (PV.me && w === PV.me.team ? 'GANA TU EQUIPO' : 'GANA EL OTRO EQUIPO') : 'EMPATE';
+  $('pvpResTit').className = (w === 'a' || w === 'b') ? (PV.me && w === PV.me.team ? 'win' : 'lose') : '';
   $('pvpResSub').textContent = 'Equipo A ' + PV.score.a + ' · Equipo B ' + PV.score.b;
   $('hud').hidden = true; $('pvpBoard').hidden = true; showOnly('ovPvp');
 }
@@ -7666,8 +7742,8 @@ function pvOpenLobby(mode) {
   $('btnPvpBack').textContent = esc ? 'CANCELAR' : 'VOLVER';
   $('pvMsg').textContent = esc ? 'El cambio se aplica cuando reapareces.' : $('pvMsg').textContent;
   showOnly('ovLoad');
-  pvRenderLobby(); pvShowWeapon();
   pvPrevOn();
+  pvRenderLobby(); pvShowWeapon();
 }
 function pvRenderLobby() {
   if ($('ovLoad').hidden) return;
@@ -7679,17 +7755,19 @@ function pvRenderLobby() {
   if (PV.online && !esc) PV.peers.forEach(function (p) { var s = p.presence || {}; (s.team === 'b' ? rows.b : rows.a).push({ n: cleanName(s.n) || 'NINI', c: s.c, w: s.w, a: s.a, me: !!p.sameTab, host: p.peer === PV.hostPeer }); });
   else if (!esc) rows[PV.sel.team].push({ n: loadName(), c: PV.sel.c, w: PV.sel.w, a: PV.sel.asp, me: true, host: true });
   ['a', 'b'].forEach(function (t) {
-    var h = '';
-    rows[t].forEach(function (r) {
-      h += '<div class="pvRow' + (r.me ? ' me' : '') + '"><b></b> <span></span></div>';
-    });
-    var box = $('pvList' + t.toUpperCase()); box.innerHTML = h;
-    rows[t].forEach(function (r, i) {
-      var row = box.children[i];
-      row.firstChild.textContent = r.n + (r.host ? ' · ANFITRIÓN' : '');
-      row.lastChild.textContent = (CHARS[r.c] ? CHARS[r.c].name : '?') + ' · ' + (WEAPONS[r.w] ? WEAPONS[r.w].short : '?') + ' · FASE ' + (r.a | 0 || 1);
-    });
-    if (!rows[t].length) box.innerHTML = '<div class="pvRow">— libre —</div>';
+    var box = $('pvList' + t.toUpperCase()); box.innerHTML = '';
+    for (var i = 0; i < PV_TEAM; i++) {
+      var r = rows[t][i], row = document.createElement('div');
+      if (r) {
+        row.className = 'pvRow' + (r.me ? ' me' : '');
+        var nb = document.createElement('b'), ns = document.createElement('span');
+        nb.textContent = (r.host ? '★ ' : '') + r.n;
+        ns.textContent = (CHARS[r.c] ? CHARS[r.c].name : '?') + ' · ' + (WEAPONS[r.w] ? WEAPONS[r.w].short : '?') + ' · F' + (r.a | 0 || 1);
+        row.title = nb.textContent + ' · ' + ns.textContent + (r.host ? ' · ANFITRIÓN' : '');
+        row.appendChild(nb); row.appendChild(ns);
+      } else { row.className = 'pvRow free'; row.textContent = PV.online ? 'LIBRE' : 'LIBRE · IA'; }
+      box.appendChild(row);
+    }
     $('pvTo' + t.toUpperCase()).disabled = esc || (PV.sel.team === t) || (PV.online && rows[t].length >= PV_TEAM);
   });
   $('btnPvpGo').disabled = !esc && PV.online && !PV.host;
