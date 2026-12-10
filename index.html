@@ -4246,9 +4246,12 @@ function sparkBurst(p, mat, n, spd, scale) {
   }
 }
 /* Disparo directo: una bala con la forma y el color de su arma viaja hasta el impacto, con un rastro de su color */
+var TRACER_GEO = null, RING_GEO = null;
 function shotVisual(a, b, wk) {
   var L = lookOf(wk), d = b.clone().sub(a), len = Math.max(0.05, d.length()), dir = d.clone().divideScalar(len), up = new THREE.Vector3(0, 1, 0);
-  var tr = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * (0.6 + L.z), 0.012 * (0.6 + L.z), len, 5), new THREE.MeshBasicMaterial({ color: L.t, transparent: true, opacity: 0.9, depthWrite: false }));
+  if (!TRACER_GEO) TRACER_GEO = new THREE.CylinderGeometry(1, 1, 1, 5);
+  var tr = new THREE.Mesh(TRACER_GEO, new THREE.MeshBasicMaterial({ color: L.t, transparent: true, opacity: 0.9, depthWrite: false }));
+  tr.scale.set(0.012 * (0.6 + L.z), len, 0.012 * (0.6 + L.z)); tr.userData.sharedGeo = true;
   tr.position.copy(a).addScaledVector(dir, len / 2); tr.quaternion.setFromUnitVectors(up, dir);
   scene.add(tr); G.tracers.push({ line: tr, life: 0.12 });
   var bm = new THREE.Mesh(lookGeo(L.s), lookMat(L.c, L.s === 'cube'));
@@ -4286,7 +4289,7 @@ function updateFx(dt) {
   }
   for (var j = G.tracers.length - 1; j >= 0; j--) {
     var t = G.tracers[j]; t.life -= dt;
-    if (t.life <= 0) { scene.remove(t.line); t.line.geometry.dispose(); t.line.material.dispose(); G.tracers.splice(j, 1); }
+    if (t.life <= 0) { scene.remove(t.line); if (!t.line.userData.sharedGeo) t.line.geometry.dispose(); t.line.material.dispose(); G.tracers.splice(j, 1); }
     else t.line.material.opacity = t.life / 0.08;
   }
 }
@@ -5081,8 +5084,9 @@ function shoot() {
   if (wri >= 2) {
     sparkBurst(tmpV, lookMat(rarityOf(G.wcur).hex, true), wri >= 3 ? 14 : 9, 5, 0.9);
     /* Anillo de choque en la boca: se expande y se desvanece */
-    var shock = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.3, 28), new THREE.MeshBasicMaterial({ color: rarityOf(G.wcur).hex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
-    shock.position.copy(tmpV); shock.lookAt(camera.position); scene.add(shock); fxRings.push({ m: shock, t: 0, r: wri >= 3 ? 1.2 : 0.8 });
+    if (!RING_GEO) RING_GEO = new THREE.RingGeometry(0.25, 0.3, 28);
+    var shock = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color: rarityOf(G.wcur).hex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    shock.userData.sharedGeo = true; shock.position.copy(tmpV); shock.lookAt(camera.position); scene.add(shock); fxRings.push({ m: shock, t: 0, r: wri >= 3 ? 1.2 : 0.8 });
   }
   var dm = dmgMult() * papMult(G.wcur);
   if (G.wcur === 'grapadora') ejectStaple();
@@ -6531,7 +6535,7 @@ function clearWorld() {
   G.proj.forEach(function (p) { scene.remove(p.m); }); G.proj = [];
   G.eproj.forEach(function (p) { scene.remove(p.m); }); G.eproj = [];
   G.hazards.forEach(function (h) { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); }); G.hazards = [];
-  fxRings.forEach(function (f) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); }); fxRings.length = 0;
+  fxRings.forEach(function (f) { scene.remove(f.m); if (!f.m.userData.sharedGeo) f.m.geometry.dispose(); f.m.material.dispose(); }); fxRings.length = 0;
   Object.keys(NG.pks).forEach(function (k) { scene.remove(NG.pks[k].g); }); NG.pks = {}; NG.ens = {}; NG.newProj = []; NG.hurtBuf = {}; NG.hitBuf = {}; NG.slowBuf = {};
   clearAbilities();
   G.toSpawn = []; el.stamps.innerHTML = '';
@@ -6697,7 +6701,7 @@ function fxRingsTick(dt) {
   for (var i = fxRings.length - 1; i >= 0; i--) {
     var f = fxRings[i]; f.t += dt;
     var k = f.t / 0.7;
-    if (k >= 1) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fxRings.splice(i, 1); continue; }
+    if (k >= 1) { scene.remove(f.m); if (!f.m.userData.sharedGeo) f.m.geometry.dispose(); f.m.material.dispose(); fxRings.splice(i, 1); continue; }
     var s = 0.2 + (f.r - 0.2) * k; f.m.scale.set(s, s, 1); f.m.material.opacity = 0.9 * (1 - k);
   }
 }
@@ -7219,7 +7223,20 @@ function pvAuth() { return !PV.online || PV.host; }
 function pvFind(key) { for (var i = 0; i < PV.ents.length; i++) if (PV.ents[i].key === key) return PV.ents[i]; return null; }
 function pvFaceYaw(team) { return team === 'a' ? -Math.PI / 2 : Math.PI / 2; }
 function pvSpawnPos(team) { var sp = PV_SPAWN[team]; return resolve(sp[0] + rnd(-2, 2), sp[1] + rnd(-7, 7), 0.5); }
-function pvSend(obj) { if (PV.online && PV.room) PV.room.emit('pv', obj).catch(function () {}); }
+/* La sala admite unos 40 mensajes por segundo y 4 KiB por mensaje. Lo vital (bajas, impactos, marcador, inicio) nunca se descarta;
+   el estado de posición, los disparos y la IA se recortan si hay demasiado tráfico. Una lista grande de IA se parte en dos. */
+var PV_NET = { t: 0, n: 0 }, PV_VITAL = { d: 1, h: 1, hit: 1, start: 1, score: 1, ot: 1 };
+function pvSend(obj) {
+  if (!PV.online || !PV.room) return;
+  var now = performance.now();
+  if (now - PV_NET.t > 1000) { PV_NET.t = now; PV_NET.n = 0; }
+  if (!PV_VITAL[obj.t] && PV_NET.n >= 30) return;
+  PV_NET.n++;
+  if (obj.t === 'a' && obj.l && obj.l.length > 1 && JSON.stringify(obj).length > 3800) {
+    var h = obj.l.length >> 1; pvSend({ t: 'a', l: obj.l.slice(0, h) }); pvSend({ t: 'a', l: obj.l.slice(h) }); return;
+  }
+  PV.room.emit('pv', obj).catch(function () {});
+}
 function pvPlace(e, x, z, yaw) {
   e.g.position.set(x, 0, z); e.g.rotation.y = yaw;
   e.g.visible = e.kind !== 'me' && !e.dead && !e.ghost;
@@ -7249,7 +7266,7 @@ function pvMakeEnt(s) {
 }
 function pvSpawnEnt(e) {
   var p = pvSpawnPos(e.team);
-  e.dead = false; e.ghost = false; e.hp = PV_HP; e.respT = 0;
+  e.dead = false; e.ghost = false; e.hp = PV_HP; e.respT = 0; e.protT = 1.5;
   e.x = e.tx = p.x; e.z = e.tz = p.z; e.yaw = e.tyaw = pvFaceYaw(e.team);
   pvPlace(e, e.x, e.z, e.yaw);
   pvAIReset(e);
@@ -7267,7 +7284,7 @@ function pvSpawnMe() {
   var p = pvSpawnPos(me.team), yaw = pvFaceYaw(me.team);
   P.x = p.x; P.z = p.z; P.yaw = yaw; P.yawT = yaw; P.pitch = 0; P.pitchT = 0;
   G.hp = G.maxHp; G.regenCd = 0; P.down = false; canvas.classList.remove('dead');
-  me.dead = false; me.hp = G.hp; me.x = me.tx = P.x; me.z = me.tz = P.z; me.yaw = me.tyaw = yaw;
+  me.dead = false; me.protT = 1.5; me.hp = G.hp; me.x = me.tx = P.x; me.z = me.tz = P.z; me.yaw = me.tyaw = yaw;
   pvPlace(me, me.x, me.z, me.yaw);
   selectGun(S.w);
 }
@@ -7292,7 +7309,7 @@ function pvClearEnts() {
 }
 function pvStartMatch(slots) {
   pvClearEnts();
-  PV.on = true; PV.disconnected = false; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.next = null; PV.stT = 0;
+  PV.on = true; PV.disconnected = false; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.ot = false; PV.next = null; PV.stT = 0;
   loadLoc(PV_MAP, PV_HALF);
   BOXK.forEach(function (k) { if (BOXES[k]) BOXES[k].g.visible = false; }); setPerkVis(false); unbarri();
   G.mode = 'pvp'; G.pvp = true; G.perks = {}; G.pap = {}; G.upg = { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 };
@@ -7336,7 +7353,7 @@ function pvpEnd(w) {
 function pvScoreDeath(victim, killer) {
   if (!pvAuth() || !killer || killer.team === victim.team) return;
   PV.score[killer.team]++;
-  if (PV.score[killer.team] >= PV_TARGET) pvpEnd(killer.team);
+  if (PV.score[killer.team] >= PV_TARGET || PV.ot) pvpEnd(killer.team);
   else pvSend({ t: 'score', a: PV.score.a, b: PV.score.b });
 }
 /* La víctima anuncia su baja; el anfitrión publica el marcador acumulado. */
@@ -7356,14 +7373,14 @@ function pvDeath(e, by, bkey, remote) {
   pvScoreDeath(e, killer);
 }
 function pvHurtMe(d, bt, bkey) {
-  if (!PV.on || !PV.me || PV.me.dead || P.down || !(d > 0)) return;
+  if (!PV.on || !PV.me || PV.me.dead || P.down || !(d > 0) || PV.me.protT > 0) return;
   var srcEnt = bkey ? pvFind(bkey) : null; if (srcEnt && srcEnt !== PV.me) hitDir(srcEnt.x, srcEnt.z);
   G.hp -= d; G.regenCd = HEALTH.DELAY; G.hurtT = 0.3; G.shake = 0.3; sfx.hurt();
   if (G.hp > 0) return;
   pvDeath(PV.me, bt, bkey, false);
 }
 function pvAIHurt(e, d, bt, bkey) {
-  if (e.dead) return;
+  if (e.dead || e.protT > 0) return;
   e.hp -= d;
   if (e.hp <= 0) { pvDeath(e, bt, bkey, false); return; }
   /* Reacción al daño: se gira hacia quien dispara y, si queda con poca vida, se retira 1-1.5 s a cobertura */
@@ -7535,7 +7552,11 @@ function pvpTick(dt) {
   }
   var t = Math.ceil(Math.max(0, PV.time)), mm = Math.floor(t / 60), ss = t % 60;
   $('pvpBoard').textContent = 'A ' + PV.score.a + '  ·  ' + mm + ':' + (ss < 10 ? '0' : '') + ss + '  ·  ' + PV.score.b + ' B';
-  if (PV.time <= 0 && pvAuth()) pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
+  PV.ents.forEach(function (e) { if (e.protT > 0) e.protT -= dt; });
+  if (PV.time <= 0 && pvAuth()) {
+    if (PV.score.a === PV.score.b && !PV.ot) { PV.ot = true; PV.time = 60; toast('MUERTE SÚBITA · LA PRIMERA BAJA GANA'); pvSend({ t: 'ot' }); }
+    else pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
+  }
 }
 function pvAITick_wrap(dt) { if (pvAuth()) pvAITick(dt); }
 function pvSendStates() {
@@ -7553,7 +7574,9 @@ function pvNetMsg(msg) {
   var d = msg.data || {}, from = msg.peer, fromHost = from === PV.hostPeer;
   if (!PV.on) { if (d.t === 'start' && from === PV.hostPeer && Array.isArray(d.slots)) pvStartMatch(d.slots); return; }
   if (G.state === 'win') return;
-  if (d.t === 'score') {
+  if (d.t === 'ot') {
+    if (fromHost) { PV.ot = true; PV.time = 60; toast('MUERTE SÚBITA · LA PRIMERA BAJA GANA'); }
+  } else if (d.t === 'score') {
     if (!fromHost || !Number.isInteger(d.a) || !Number.isInteger(d.b) || d.a < 0 || d.b < 0 || d.a > PV_TARGET || d.b > PV_TARGET) return;
     PV.score = { a: d.a, b: d.b };
     if (d.w === 'a' || d.w === 'b' || d.w === 'draw') pvpEnd(d.w);
