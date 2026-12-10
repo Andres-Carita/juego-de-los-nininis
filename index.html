@@ -35,6 +35,43 @@
 .pvRow { font: 14px "Special Elite", monospace; padding: 4px 6px; border-bottom: 1px dashed rgba(241,239,230,.25); }
 .pvRow.me { background: rgba(224,56,45,.18); }
 .pvRow b { font-weight: 700; }
+.pvFeed { position: fixed; top: 12px; right: 12px; z-index: 22; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; max-width: 60vw; }
+.pvk { background: rgba(0,0,0,.62); color: #fff; font: 700 14px/1.2 system-ui, sans-serif; padding: 5px 10px; border-radius: 4px; border-right: 4px solid #888; white-space: nowrap; animation: pvkIn .25s ease-out, pvkOut 6s linear forwards; }
+.pvk b.A { color: #5db6ff; } .pvk b.B { color: #ff5a4d; } .pvk i { font-style: normal; color: #f1efe6; opacity: .85; font-weight: 400; margin: 0 6px; }
+.pvk.mine { background: rgba(255,210,63,.92); color: #14181a; font-size: 16px; border-right-color: #e0382d; box-shadow: 0 0 14px rgba(255,210,63,.7); }
+.pvk.mine b.A { color: #0b5ea8; } .pvk.mine b.B { color: #b3140a; } .pvk.mine i { color: #14181a; }
+@keyframes pvkIn { from { transform: translateX(40px); opacity: 0; } }
+@keyframes pvkOut { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
+#pvTab { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); pointer-events: none; }
+#pvTab[hidden] { display: none; }
+.pvTbl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: min(94vw, 900px); }
+.pvCol { background: rgba(14,18,20,.9); color: #f1efe6; border-top: 8px solid #888; padding: 8px 10px 10px; font: 14px/1.2 system-ui, sans-serif; }
+.pvCol.A { border-top-color: #4aa8ff; } .pvCol.B { border-top-color: #e0382d; }
+.pvCol h3 { margin: 0 0 6px; font: 400 24px var(--disp); letter-spacing: .06em; display: flex; justify-content: space-between; }
+.pvCol.A h3 { color: #5db6ff; } .pvCol.B h3 { color: #ff5a4d; }
+.pvRow { display: grid; grid-template-columns: 34px 1fr 40px 40px 92px; gap: 6px; align-items: center; padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.pvRow.hd { font-size: 11px; opacity: .6; text-transform: uppercase; letter-spacing: .08em; border-bottom: 2px solid rgba(255,255,255,.25); }
+.pvRow img { width: 30px; height: 30px; object-fit: contain; background: rgba(255,255,255,.12); border-radius: 3px; }
+.pvRow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.pvRow .nm small { opacity: .55; font-weight: 400; margin-left: 4px; }
+.pvRow .n { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pvRow .wp { font-size: 11px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvRow.me { background: #ffd23f; color: #14181a; }
+.pvRow.me .wp { opacity: 1; }
+.pvRow.dead { opacity: .5; }
+.pvMvp { margin: 10px 0 4px; padding: 8px 12px; background: #14181a; color: #ffd23f; font: 400 24px var(--disp); letter-spacing: .06em; text-align: center; }
+.pvMvp img { width: 44px; height: 44px; object-fit: contain; vertical-align: middle; margin-right: 8px; background: rgba(255,255,255,.15); border-radius: 4px; }
+#ovPvp .pvTbl { width: 100%; margin: 8px 0; }
+#ovPvp .sheet { max-width: min(96vw, 940px); }
+#pvCd { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; pointer-events: none; font: 400 clamp(120px, 26vw, 300px)/1 var(--disp); color: #fff; text-shadow: 8px 8px 0 #e0382d, 0 0 40px rgba(0,0,0,.6); }
+#pvCd[hidden] { display: none; }
+#pvCd span { display: block; animation: pvCdPop .9s ease-out forwards; }
+@keyframes pvCdPop { 0% { transform: scale(2.2); opacity: 0; } 20% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(.85); opacity: .15; } }
+#pvWarn { position: fixed; left: 0; right: 0; top: 24%; z-index: 34; text-align: center; pointer-events: none; font: 400 clamp(30px, 6vw, 72px)/1.05 var(--disp); letter-spacing: .06em; color: #fff; padding: 12px 10px; background: linear-gradient(90deg, transparent, rgba(0,0,0,.78) 15%, rgba(0,0,0,.78) 85%, transparent); text-shadow: 4px 4px 0 var(--wc, #e0382d); opacity: 0; }
+#pvWarn.go { animation: pvWarn 3.2s ease-out forwards; }
+#pvWarn small { display: block; font-size: .42em; letter-spacing: .12em; opacity: .9; }
+@keyframes pvWarn { 0% { opacity: 0; transform: scale(1.6); } 10% { opacity: 1; transform: scale(1); } 20% { transform: scale(1.06); } 30% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 720px) { .pvTbl { grid-template-columns: 1fr; } .pvRow { grid-template-columns: 30px 1fr 34px 34px 70px; } }
 .pvChars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
 .pvChar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 2px solid #14181a; background: #f1efe6; cursor: pointer; }
 .pvChar img { width: 100%; max-width: 62px; aspect-ratio: 1; object-fit: contain; }
@@ -875,6 +912,8 @@ body {
       <div class="formno">Fin de la partida</div>
       <h1 id="pvpResTit">PVP</h1>
       <p class="best" id="pvpResSub"></p>
+      <div class="pvMvp" id="pvpMvp" hidden></div>
+      <div class="pvTbl" id="pvpResTab"></div>
       <div class="btnrow">
         <button class="btn" id="btnPvpAgain">OTRA PARTIDA</button>
         <button class="btn ghost" id="btnPvpArsenal">CAMBIAR ARSENAL</button>
@@ -882,6 +921,10 @@ body {
       </div>
     </div>
   </div>
+  <div class="pvFeed" id="pvFeed"></div>
+  <div id="pvTab" hidden><div class="pvTbl" id="pvTabIn"></div></div>
+  <div id="pvCd" hidden></div>
+  <div id="pvWarn"></div>
   <div id="pvpBoard" hidden style="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;background:rgba(0,0,0,.6);color:#fff;padding:6px 14px;font:700 15px/1.2 system-ui,sans-serif;border-radius:6px;letter-spacing:.04em;pointer-events:none"></div>
 
   <div class="overlay death" id="ovOver" hidden>
@@ -7183,6 +7226,7 @@ function update(dt) {
   if (G.state === 'menu') { P.yaw += dt * 0.12; P.pitch = -0.03; P.yawT = P.yaw; P.pitchT = P.pitch; applyCamera(); return; }
   if (G.state === 'paused' || G.state === 'dialog' || G.state === 'shop' || G.state === 'win') return;
   if (G.state === 'over') { G.deathT += dt; deathCam(); crowdDeath(dt); updateFx(dt); G.hurtT = Math.max(0, G.hurtT - dt * 0.3); updateHud(); return; }
+  if (G.pvp && PV.cd > 0) { mouseDown = false; keys = {}; P.vx = 0; P.vz = 0; applyCamera(); pvpTick(dt); updateFx(dt); updateWeapon(dt); updateHud(); return; }
   G.fireCd = Math.max(0, G.fireCd - dt); G.rapid = Math.max(0, G.rapid - dt); G.shield = Math.max(0, G.shield - dt);
   G.hurtT = Math.max(0, G.hurtT - dt); G.shake = Math.max(0, G.shake - dt);
   if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
@@ -7243,7 +7287,7 @@ function pvBuildBody(e) {
 function pvMakeEnt(s) {
   var kind = s.key === PV.myKey ? 'me' : (s.ai ? 'ai' : 'net');
   var e = { key: s.key, peer: s.peer || null, kind: kind, team: s.team, c: s.c, w: s.w, asp: (s.asp | 0) || 1, name: s.n || '',
-    x: 0, z: 0, tx: 0, tz: 0, yaw: 0, tyaw: 0, hp: PV_HP, dead: false, ghost: false, respT: 0, cd: rnd(0.6, 1.2), g: new THREE.Group(), gun: null, hit: null, av: null };
+    x: 0, z: 0, tx: 0, tz: 0, yaw: 0, tyaw: 0, hp: PV_HP, kills: 0, deaths: 0, dead: false, ghost: false, respT: 0, cd: rnd(0.6, 1.2), g: new THREE.Group(), gun: null, hit: null, av: null };
   scene.add(e.g);
   return e;
 }
@@ -7292,7 +7336,8 @@ function pvClearEnts() {
 }
 function pvStartMatch(slots) {
   pvClearEnts();
-  PV.on = true; PV.disconnected = false; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.next = null; PV.stT = 0;
+  PV.on = true; PV.disconnected = false; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.next = null; PV.stT = 0; PV.warn = { a: 99, b: 99 }; PV.cd = 3.9; PV.cdN = 0; PV.tab = false;
+  $('pvFeed').innerHTML = ''; $('pvTab').hidden = true; $('pvWarn').className = '';
   loadLoc(PV_MAP, PV_HALF);
   BOXK.forEach(function (k) { if (BOXES[k]) BOXES[k].g.visible = false; }); setPerkVis(false); unbarri();
   G.mode = 'pvp'; G.pvp = true; G.perks = {}; G.pap = {}; G.upg = { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 };
@@ -7308,12 +7353,13 @@ function pvStartMatch(slots) {
   pvSpawnMe();
   if (ally.g) ally.g.visible = false; MATES.forEach(function (m) { if (m.g) m.g.visible = false; });
   G.state = 'playing'; showOnly(''); $('hud').hidden = false; $('pvpBoard').hidden = false; pvHudTags(true);
-  requestLock(); toast('PVP · NUKETOWN · ' + PV_TARGET + ' BAJAS PARA GANAR');
+  requestLock(); toast('PVP · NUKETOWN · ' + PV_TARGET + ' BAJAS PARA GANAR'); pvCdShow('PREPARADOS');
 }
 function pvpStop() {
   if (!G.pvp && !PV.on) return;
   G.pvp = false; PV.on = false; pvClearEnts(); PV.next = null; P.down = false;
-  $('pvpBoard').hidden = true; pvHudTags(false);
+  $('pvpBoard').hidden = true; pvHudTags(false); PV.cd = 0; PV.tab = false;
+  $('pvFeed').innerHTML = ''; $('pvTab').hidden = true; $('pvCd').hidden = true; $('pvWarn').className = '';
   if (PV.online) pvLeaveRoom();
 }
 /* En PVP no hay oleadas ni puntos de Zombies: se ocultan las tarjetas de esquina */
@@ -7331,13 +7377,75 @@ function pvpEnd(w) {
   if (document.pointerLockElement) document.exitPointerLock();
   $('pvpResTit').textContent = (w === 'a' || w === 'b') ? (PV.me && w === PV.me.team ? 'GANA TU EQUIPO' : 'GANA EL OTRO EQUIPO') : 'EMPATE';
   $('pvpResSub').textContent = 'Equipo A ' + PV.score.a + ' · Equipo B ' + PV.score.b;
-  $('hud').hidden = true; $('pvpBoard').hidden = true; showOnly('ovPvp');
+  $('hud').hidden = true; $('pvpBoard').hidden = true; PV.tab = false; $('pvTab').hidden = true; $('pvCd').hidden = true; $('pvWarn').className = '';
+  var top = pvRank(PV.ents)[0], mv = $('pvpMvp');
+  mv.hidden = !top || top.kills <= 0;
+  if (top) mv.innerHTML = '<img src="' + pvEsc(CHARS[top.c].img) + '" alt=""> MVP · ' + pvEsc(pvName(top)).toUpperCase() + ' · ' + top.kills + ' BAJAS / ' + top.deaths + ' MUERTES';
+  $('pvpResTab').innerHTML = pvTableHtml();
+  showOnly('ovPvp');
+}
+function pvEsc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function pvName(e) { return e.name || CHARS[e.c].name; }
+/* Orden del marcador: más bajas, menos muertes */
+function pvRank(list) { return list.slice().sort(function (a, b) { return (b.kills - a.kills) || (a.deaths - b.deaths); }); }
+function pvTableHtml() {
+  return ['a', 'b'].map(function (t) {
+    var L = t.toUpperCase();
+    var rows = pvRank(PV.ents.filter(function (e) { return e.team === t; })).map(function (e) {
+      return '<div class="pvRow' + (e === PV.me ? ' me' : '') + (e.dead ? ' dead' : '') + '"><img src="' + pvEsc(CHARS[e.c].img) + '" alt=""><div class="nm">' + pvEsc(pvName(e)) +
+        (e.kind === 'ai' ? '<small>IA</small>' : '') + '</div><div class="n">' + e.kills + '</div><div class="n">' + e.deaths + '</div><div class="wp">' + pvEsc((WEAPONS[e.w] || {}).name || e.w) + '</div></div>';
+    }).join('');
+    return '<div class="pvCol ' + L + '"><h3><span>EQUIPO ' + L + '</span><span>' + PV.score[t] + '</span></h3><div class="pvRow hd"><span></span><span>Jugador</span><span class="n">Bajas</span><span class="n">Muert.</span><span>Arma</span></div>' + rows + '</div>';
+  }).join('');
+}
+function pvTabShow(on) {
+  PV.tab = on && PV.on && G.state === 'playing';
+  $('pvTab').hidden = !PV.tab;
+  if (PV.tab) { $('pvTabIn').innerHTML = pvTableHtml(); PV.tabT = 0.25; }
+}
+/* Registro de bajas (arriba a la derecha, las últimas 5) */
+function pvFeedAdd(v, k) {
+  var feed = $('pvFeed'), d = document.createElement('div');
+  var mine = PV.me && (k === PV.me || v === PV.me);
+  d.className = 'pvk' + (mine ? ' mine' : '');
+  var kn = k ? '<b class="' + k.team.toUpperCase() + '">' + pvEsc(pvName(k)) + '</b>' : '<b>?</b>';
+  d.innerHTML = kn + '<i>[' + pvEsc(k ? ((WEAPONS[k.w] || {}).name || k.w) : 'baja') + ']</i><b class="' + v.team.toUpperCase() + '">' + pvEsc(pvName(v)) + '</b>';
+  feed.appendChild(d);
+  while (feed.children.length > 5) feed.removeChild(feed.firstChild);
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 6000);
+}
+/* Cuenta atrás: 3 · 2 · 1 · ¡YA! (cada cliente la hace al recibir 'start') */
+function pvCdShow(txt) {
+  var c = $('pvCd'); c.hidden = false; c.innerHTML = '<span>' + pvEsc(txt) + '</span>';
+  if (txt === 'PREPARADOS') c.firstChild.style.fontSize = '.34em';
+}
+function pvCdTick(dt) {
+  PV.cd -= dt;
+  if (PV.cd <= 0) { PV.cd = 0; pvCdShow('¡YA!'); setTimeout(function () { if (!(PV.cd > 0)) $('pvCd').hidden = true; }, 700); return; }
+  var n = Math.ceil(PV.cd);
+  if (n !== PV.cdN && n <= 3) { PV.cdN = n; pvCdShow(String(n)); try { sfx.hit(); } catch (e) {} }
+}
+/* Aviso de victoria cercana: a 3 bajas (y a 1) del objetivo */
+function pvWarnCheck() {
+  ['a', 'b'].forEach(function (t) {
+    var left = PV_TARGET - PV.score[t];
+    if (left <= 0 || left > 3) return;
+    var lv = left > 1 ? 3 : 1;
+    if (PV.warn[t] <= lv) return;
+    PV.warn[t] = lv;
+    var w = $('pvWarn'), mine = PV.me && PV.me.team === t;
+    w.style.setProperty('--wc', t === 'a' ? '#1f7ad6' : '#e0382d');
+    w.innerHTML = (left === 1 ? '¡ÚLTIMA BAJA PARA EL EQUIPO ' + t.toUpperCase() + '!' : '¡EL EQUIPO ' + t.toUpperCase() + ' ESTÁ A ' + left + ' BAJAS DE GANAR!') +
+      '<small>' + (mine ? 'SEGUID ASÍ' : 'DETENEDLOS YA') + '</small>';
+    restart(w, 'go');
+    try { sfx.hurt(); } catch (e) {}
+  });
 }
 function pvScoreDeath(victim, killer) {
   if (!pvAuth() || !killer || killer.team === victim.team) return;
   PV.score[killer.team]++;
   if (PV.score[killer.team] >= PV_TARGET) pvpEnd(killer.team);
-  else pvSend({ t: 'score', a: PV.score.a, b: PV.score.b });
+  else { pvSend({ t: 'score', a: PV.score.a, b: PV.score.b }); pvWarnCheck(); }
 }
 /* La víctima anuncia su baja; el anfitrión publica el marcador acumulado. */
 function pvDeath(e, by, bkey, remote) {
@@ -7352,6 +7460,9 @@ function pvDeath(e, by, bkey, remote) {
     toast('BAJA · ' + String(e.name || CHARS[e.c].name).toUpperCase());
   }
   pvPlace(e, e.x, e.z, e.yaw);
+  /* Cada cliente cuenta con los avisos de baja que ya recibe (la víctima o el anfitrión los emiten a todos) */
+  e.deaths++; if (killer && killer.team !== e.team) killer.kills++;
+  pvFeedAdd(e, killer);
   if (!remote) pvSend({ t: 'd', k: e.key, kk: bkey });
   pvScoreDeath(e, killer);
 }
@@ -7522,6 +7633,14 @@ function pvInterp(e, dt) {
 }
 function pvpTick(dt) {
   if (!PV.on || !PV.me) return;
+  if (PV.cd > 0) {
+    /* Cuenta atrás: jugador e IA congelados, sin disparar y sin gastar tiempo de partida */
+    mouseDown = false; pvCdTick(dt);
+    PV.me.x = P.x; PV.me.z = P.z; PV.me.yaw = P.yaw;
+    PV.ents.forEach(function (e) { pvInterp(e, dt); });
+    if (PV.online) { PV.stT -= dt; if (PV.stT <= 0) { PV.stT = 0.1; pvSendStates(); } }
+    return;
+  }
   PV.time -= dt;
   var me = PV.me;
   me.x = P.x; me.z = P.z; me.yaw = P.yaw;
@@ -7533,6 +7652,7 @@ function pvpTick(dt) {
     PV.stT -= dt;
     if (PV.stT <= 0) { PV.stT = 0.1; pvSendStates(); }
   }
+  if (PV.tab) { PV.tabT -= dt; if (PV.tabT <= 0) { PV.tabT = 0.25; $('pvTabIn').innerHTML = pvTableHtml(); } }
   var t = Math.ceil(Math.max(0, PV.time)), mm = Math.floor(t / 60), ss = t % 60;
   $('pvpBoard').textContent = 'A ' + PV.score.a + '  ·  ' + mm + ':' + (ss < 10 ? '0' : '') + ss + '  ·  ' + PV.score.b + ' B';
   if (PV.time <= 0 && pvAuth()) pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
@@ -7555,7 +7675,7 @@ function pvNetMsg(msg) {
   if (G.state === 'win') return;
   if (d.t === 'score') {
     if (!fromHost || !Number.isInteger(d.a) || !Number.isInteger(d.b) || d.a < 0 || d.b < 0 || d.a > PV_TARGET || d.b > PV_TARGET) return;
-    PV.score = { a: d.a, b: d.b };
+    PV.score = { a: d.a, b: d.b }; pvWarnCheck();
     if (d.w === 'a' || d.w === 'b' || d.w === 'draw') pvpEnd(d.w);
   } else if (d.t === 's') {
     var e = PV.byPeer[from]; if (!e) return;
@@ -7857,6 +7977,7 @@ window.addEventListener('keydown', function (e) {
     return;
   }
   if (G.online && NG.menu) { if (e.code === 'KeyP') resume(); return; }
+  if (e.code === 'Tab' && G.pvp && PV.on) { e.preventDefault(); if (G.state === 'playing') pvTabShow(true); return; }
   keys[e.code] = true;
   if (e.repeat) return;
   if (G.state === 'playing') {
@@ -7876,8 +7997,8 @@ window.addEventListener('keydown', function (e) {
   if (e.code === 'KeyN' && G.state === 'playing') mmToggle();
   if (e.code === 'KeyM') { muted = !muted; if (G.state === 'playing') toast(muted ? 'SONIDO APAGADO' : 'SONIDO ENCENDIDO'); }
 });
-window.addEventListener('keyup', function (e) { keys[e.code] = false; });
-window.addEventListener('blur', function () { keys = {}; mouseDown = false; if (G.state === 'playing') pause(); });
+window.addEventListener('keyup', function (e) { keys[e.code] = false; if (e.code === 'Tab' && PV.tab) pvTabShow(false); });
+window.addEventListener('blur', function () { keys = {}; mouseDown = false; if (PV.tab) pvTabShow(false); if (G.state === 'playing') pause(); });
 document.addEventListener('visibilitychange', function () { if (document.hidden && G.state === 'playing') pause(); });
 document.addEventListener('mousemove', function (e) {
   if (G.state !== 'playing' || (!locked && !lockFailed)) return;
