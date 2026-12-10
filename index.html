@@ -231,12 +231,18 @@ body {
 .tag b { font-family: var(--disp); font-weight: 400; font-size: 34px; line-height: 1; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .tag.tl { left: 14px; top: 14px; transform: rotate(-1.5deg); }
 .tag.tr { right: 14px; top: 14px; transform: rotate(1.2deg); align-items: flex-end; }
+.prog { margin-top: 6px; display: grid; gap: 4px; min-width: 150px; }
+.prog .pr { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; }
+.prog span { font: 700 10px var(--body); letter-spacing: .08em; color: #4b5552; }
+.prog i { display: block; height: 8px; border: 2px solid var(--ink, #14181a); background: rgba(0,0,0,.12); overflow: hidden; }
+.prog u { display: block; height: 100%; width: 0; background: #e0382d; transition: width .35s; }
+#pgSala { background: #2a7de1; }
 .tag small { font-size: 12px; color: #4b5552; font-variant-numeric: tabular-nums; }
 /* El combo solo ocupa sitio cuando hay combo (el texto vacío no reserva alto) */
 .combo { font-family: var(--disp); color: var(--stamp); font-size: 20px; letter-spacing: .05em; line-height: 1; margin-top: 2px; }
 .combo:empty { display: none; }
 
-.radio { position: absolute; left: 14px; top: 104px; display: flex; gap: 10px; align-items: center; background: var(--paper); color: var(--ink); padding: 6px 12px 6px 6px; box-shadow: 3px 3px 0 rgba(0,0,0,.65); max-width: min(380px, 46%); opacity: 0; }
+.radio { position: absolute; left: 14px; top: 150px; display: flex; gap: 10px; align-items: center; background: var(--paper); color: var(--ink); padding: 6px 12px 6px 6px; box-shadow: 3px 3px 0 rgba(0,0,0,.65); max-width: min(380px, 46%); opacity: 0; }
 .radio img { width: 48px; height: 48px; object-fit: cover; object-position: top; background: #cfd3c8; flex: 0 0 auto; }
 .radio div { display: flex; flex-direction: column; min-width: 0; }
 .radio b { font-family: var(--disp); font-weight: 400; letter-spacing: .06em; color: var(--stamp); font-size: 15px; }
@@ -777,7 +783,8 @@ body {
   <canvas id="gl"></canvas>
 
   <div class="hud" id="hud" hidden>
-    <div class="tag tl"><span class="lab" id="hLab">Oleada</span><b id="hWave">1</b><small id="hSub"></small></div>
+    <div class="tag tl"><span class="lab" id="hLab">Oleada</span><b id="hWave">1</b><small id="hSub"></small>
+      <div class="prog" id="hProg" hidden><div class="pr"><span>RONDA</span><i><u id="pgRound"></u></i></div><div class="pr"><span id="pgSalaLab">SALA</span><i><u id="pgSala"></u></i></div></div></div>
     <div class="tag tr"><span class="lab">Puntos</span><b id="hScore">0</b><span class="combo" id="hCombo"></span><small id="hRankWrap" hidden>Clasificación: <span id="hRankScore">0</span></small><small id="hEurWrap" hidden>€ <span id="hEur">0</span></small></div>
     <canvas class="minimap" id="minimap" width="320" height="320" aria-hidden="true"></canvas>
 
@@ -948,7 +955,7 @@ body {
     <div class="sheet net-sheet">
       <div class="formno">Partida cooperativa · Zombies online · hasta 7 personas</div>
       <h1>ONLINE</h1>
-      <p>Cada persona lleva a un personaje y jugáis la misma partida de Zombies. Si nadie los elige, Lefal, Andrés y Heverton los lleva la IA; Eusebio-sama, Valentin y Dr House solo aparecen si los lleva alguien.</p>
+      <p>Cada persona lleva a un personaje y jugáis la misma partida de Zombies. Si nadie los elige, Lefal, Andrés y Heverton los lleva la IA; Eusebio-sama y Dr House solo aparecen si los lleva alguien.</p>
       <div id="netJoinBox">
         <div class="btnrow"><button class="btn" id="btnNetNew">CREAR PARTIDA</button></div>
         <label class="sens namefield" for="netCode"><span>Código</span><input type="text" id="netCode" maxlength="6" placeholder="ABCD" autocomplete="off"></label>
@@ -1157,9 +1164,11 @@ var ARENA = [0, 1, 2, 3, 4].map(function (i) { return 50 * Math.pow(1.15, i); })
 /* Mapa de cada etapa: oficina, casa de Bilalzinho, almacén, servidores y azotea */
 var LOC_OF_STAGE = [0, 4, 1, 2, 3];
 /* Rondas por etapa de la historia */
-var ROUNDS = 8;
+var ROUNDS = 5;
+/* Zombies: rondas por mapa */
+var ZMAP_ROUNDS = 5;
 var curLoc = -1;
-/* Zombies: cada 8 rondas cambia de mapa (índices de MAPS) */
+/* Zombies: cada 5 rondas cambia de mapa (índices de MAPS) */
 var ZOMBIE_ORDER = [0, 4, 1, 2, 3, 5];
 var ZOMBIE_HALF = 36;
 /* Eventos por mapa: se elige uno al azar en cada visita */
@@ -1274,7 +1283,7 @@ function rebuildArena(stage) {
 }
 /* Zombies: carga el mapa de la ronda, coloca cajas y perks, y limpia armas no permitidas */
 function loadZombieMap(round) {
-  var loc = ZOMBIE_ORDER[Math.floor((round - 1) / 8) % ZOMBIE_ORDER.length];
+  var loc = ZOMBIE_ORDER[Math.floor((round - 1) / ZMAP_ROUNDS) % ZOMBIE_ORDER.length];
   loadLoc(loc, ZOMBIE_HALF);
   buildPerks(); buildBox(); setPerkVis(true);
   placeBoxes(); placeBarri();
@@ -1439,9 +1448,9 @@ var PHASES = [
       L('aliado', '¡Eso mismo! Bilalzinho, no vas a rechazar ofertas tú solo. Soy Lefal y vengo a ayudarte.'),
       L('bilal', '¡Lefal! ¿Has traído grapadora?'),
       L('aliado', 'Mejor: he traído buena puntería.'),
-      L('lefillas', 'Está bien. Si aguantas ocho rondas, hablamos. Y después te pones a estudiar.')],
+      L('lefillas', 'Está bien. Si aguantas cinco rondas, hablamos. Y después te pones a estudiar.')],
     outro: [
-      L('andres', 'Ocho rondas sin una salteña. Eso es sacrificio de verdad.'),
+      L('andres', 'Cinco rondas sin una salteña. Eso es sacrificio de verdad.'),
       L('heverton', 'Heverton: ahora tem prática de verdade. Vai dar certo!'),
       L('lefillas', 'No ha estado mal. Pero rechazar ofertas no es un plan de futuro.'),
       L('aliado', 'Se nos da bien esto de rechazar. Deberíamos cobrar por ello.'),
@@ -1542,7 +1551,7 @@ var ROUND_TALK = [
     [L('heverton', 'Meu amigo, ya hay doscientas personas en el canal viendo cómo rechazas ofertas.'), L('lefillas', 'Heverton, deja el móvil y vigila la espalda de Bilalzinho.')],
     [L('bilal', 'Lefal, ¿cuántas rondas quedan?'), L('aliado', 'Cinco. Y luego otra etapa. Y luego otra.'), L('bilal', 'Esto es peor que trabajar.')],
     [L('lefillas', 'Vas por la mitad, Bilalzinho. Fíjate: ya no disparas a lo loco.'), L('gato', 'Miau. No dispara a lo loco. Dispara a lo nini.')],
-    [L('andres', 'Me queda media salteña. Es para el que acabe la ronda siete.'), L('heverton', 'Yo acabo la siete, la ocho y la salteña.')],
+    [L('andres', 'Me queda media salteña. Es para el que acabe la ronda cuatro.'), L('heverton', 'Yo acabo la cuatro, la cinco y la salteña.')],
     [L('aliado', 'Bilalzinho, ¿has visto que las ofertas llegan cada vez más rápido?'), L('bilal', 'Es que me quieren mucho. Es un problema de popularidad.')],
     [L('lefillas', 'Última ronda del lunes. Si la superas, el martes empieza igual de mal.'), L('bilal', 'Gracias por los ánimos, sensei.'), L('andres', '¡Vamos, Bilalzinho! ¡Por la salteña!')] ],
   [ [L('gato', 'Miau. Bienvenidos a mi casa. Bueno, a la de Bilalzinho. Bueno, a la mía.'), L('heverton', 'Esta casa es enorme, meu amigo. ¿Cuántos salones tiene?'), L('bilal', 'Ni idea. Nunca he pasado del sofá.')],
@@ -2218,6 +2227,11 @@ var FUNNY = [
   { k: 'coach', name: 'COACH DE VIDA', t: 'COACH', l: ['Tú puedes con todo.', 'Cree en ti (99 € al mes).', 'Dile que no a la pereza.'], bg: '#ffd6e0', fg: '#8a1d4a', s: 'NO HAY EXCUSAS', w: 1.0, h: 1.4, r: 0.55, hp: 6, sp: 2.8, dmg: 8, sc: 35, eu: 16, intro: '¡Un coach de vida! Te persigue con frases motivadoras. No le escuches.' },
   { k: 'baja', name: 'PARTE DE BAJA MÉDICA', t: 'BAJA MÉDICA', l: ['Motivo: "me pesa la vida".', 'Recomendación: sofá y siesta.', 'Puede ser contagioso.'], bg: '#e3f5ea', fg: '#1f5f3a', s: 'APROBADA', w: 1.0, h: 1.3, r: 0.5, hp: 3, sp: 3.6, dmg: 7, sc: 30, eu: 14, gun: { every: 2.4, dmg: 3, speed: 15, spread: 0.15 }, intro: '¡Partes de baja médica! Rápidos y contagiosos a distancia.' },
   { k: 'indefinido', name: 'CONTRATO INDEFINIDO', t: 'INDEFINIDO', l: ['Sin fecha de fin.', 'Cláusula 14: no hay salida.', 'Lo firmas y ya no te vas.'], bg: '#f7f3e3', fg: '#1b1b1b', s: 'FIRMADO', w: 1.8, h: 2.2, r: 0.9, hp: 14, sp: 1.2, dmg: 16, sc: 90, eu: 40, intro: '¡Un contrato indefinido! Lento y con mucha vida. Rodéalo y no te lo firmes.' },
+  { k: 'spam', name: 'CORREO BASURA', t: 'SPAM', l: ['Has ganado un crucero. Otra vez.', 'Reenvía esto a 20 personas.', 'Cadena de 2009 que no muere.'], bg: '#ffe9ec', fg: '#a3162f', s: 'NO DESEADO', w: 0.9, h: 1.1, r: 0.45, hp: 2, sp: 5.0, dmg: 5, sc: 22, eu: 10, intro: '¡Correo basura! Muy rápido y muy pesado. No lo dejes acercarse.' },
+  { k: 'postit', name: 'POST-IT URGENTE', t: 'POST-IT', l: ['URGENTE para ayer.', 'Se pega a tu pantalla.', 'Letra ilegible. Plazo: hoy.'], bg: '#fff59d', fg: '#8a6d00', s: 'URGENTE', w: 0.7, h: 0.8, r: 0.35, hp: 1, sp: 5.6, dmg: 4, sc: 18, eu: 8, intro: '¡Un post-it urgente! Pequeño, rapidísimo y siempre para ayer.' },
+  { k: 'excel', name: 'EXCEL DE 40 PESTAÑAS', t: 'EXCEL', l: ['La fórmula está en la pestaña 31.', '#¿REF! en toda la columna.', 'Nadie sabe quién lo hizo.'], bg: '#e2f3e2', fg: '#1e6b3a', s: '#¡VALOR!', w: 1.2, h: 1.5, r: 0.6, hp: 6, sp: 1.7, dmg: 8, sc: 42, eu: 20, gun: { every: 1.9, dmg: 4, speed: 13, spread: 0.1 }, intro: '¡Un Excel de 40 pestañas! Dispara celdas a media distancia. Cuidado con las fórmulas.' },
+  { k: 'router', name: 'ROUTER SIN WIFI', t: 'ROUTER', l: ['Reinicia y vuelve a probar.', 'Luz roja intermitente.', 'La contraseña está en la nevera.'], bg: '#e6e9ee', fg: '#2f3a4d', s: 'SIN SEÑAL', w: 1.3, h: 1.4, r: 0.65, hp: 10, sp: 1.2, dmg: 12, sc: 55, eu: 26, gun: { every: 3.0, dmg: 7, speed: 9, spread: 0.03 }, intro: '¡Un router sin wifi! Lento y duro. Dispara paquetes pesados de uno en uno.' },
+  { k: 'organigrama', name: 'ORGANIGRAMA', t: 'ORGANIGRAMA', l: ['Tu jefe responde ante otro jefe.', 'Flechas que no llevan a ningún sitio.', 'Tú estás abajo del todo.'], bg: '#efe9f7', fg: '#4a3a6e', s: 'REORGANIZADO', w: 1.1, h: 1.5, r: 0.55, hp: 5, sp: 2.3, dmg: 7, sc: 38, eu: 18, gun: { every: 1.5, dmg: 3, speed: 15, spread: 0.15, hi: true }, intro: '¡Un organigrama! Lanza flechas desde arriba. Apunta alto.' },
   { k: 'pavo', name: 'PAVO DE LA OFICINA', t: 'PAVO DE OFICINA', l: ['Ha sobrevivido a tres cenas.', 'Picotea tu carpeta.', 'Grazna a 110 decibelios.'], bg: '#f4e4c1', fg: '#6b4a1a', s: 'NAVIDAD', w: 1.0, h: 1.2, r: 0.55, hp: 4, sp: 2.9, dmg: 7, sc: 40, eu: 18, gun: { every: 2.5, dmg: 3, speed: 13, spread: 0.3 }, intro: '¡Un pavo de oficina! Graznando y picoteando. Ni te acerques a su carpeta.' }
 ];
 function makeFunny(f) {
@@ -3103,7 +3117,7 @@ function makeNpc(key, x, z, baseY, h, minPhase, pedestal) {
 }
 
 /* ---------------- Cuerpos 3D de los personajes (estilo Mii) ---------------- */
-var AV_KEYS = ['bilal', 'aliado', 'andres', 'heverton', 'sonrisas', 'visto', 'respeto'];
+var AV_KEYS = ['bilal', 'aliado', 'andres', 'heverton', 'sonrisas', 'respeto'];
 var AV_STYLE = {
   bilal: { shirt: 0x2f7ab8, pants: 0x1f2a3a, shoes: 0x14181a, hand: 0xc68a5e },
   aliado: { shirt: 0xf1efe6, pants: 0x2a3550, shoes: 0x1a1a1a, hand: 0xc68a5e },
@@ -3267,11 +3281,11 @@ function publishScore(st) {
 /* ---------------- Mapas ---------------- */
 var CUR = null, CURM = null, CURID = 0, sunL = null, pLights = [], MAPS = [], GEOC = {}, MATC = {}, GLOWC = {};
 function roundIdx() { return G.mode === 'story' ? G.phase * ROUNDS + (G.wip || 1) : (G.wave || 1); }
-/* La historia escala dentro de cada fase. En Zombies, cada ciclo de ocho rondas parte un poco más alto. */
+/* La historia escala dentro de cada fase. En Zombies, cada ciclo de cinco rondas parte un poco más alto. */
 function difficultyLevel() {
   if (G.mode === 'story') return 1 + G.phase * 0.5 + ((G.wip || 1) - 1) * 0.6;
   var r = roundIdx() - 1;
-  return 1 + (r % 8) + 2 * Math.floor(r / 8);
+  return 1 + (r % ZMAP_ROUNDS) + 2 * Math.floor(r / ZMAP_ROUNDS);
 }
 /* La dificultad sube sola con la ronda: más vida, más velocidad, más enemigos y más ritmo */
 function DF() {
@@ -4445,8 +4459,23 @@ function renderWList() {
   });
   if (h !== wlistHtml) { wlistHtml = h; el.wlist.innerHTML = h; }
 }
+function updateProg() {
+  var story = G.mode === 'story', on = (story || G.mode === 'survival') && !G.pvp;
+  $('hProg').hidden = !on; if (!on) return;
+  var left = (G.toSpawn ? G.toSpawn.length : 0) + G.enemies.length;
+  G.roundTot = Math.max(G.roundTot | 0, left);
+  var f = G.waveDone ? 1 : (G.roundTot > 0 ? 1 - left / G.roundTot : 0);
+  f = Math.max(0, Math.min(1, f));
+  var n = story ? (G.wip || 1) : ((((G.wave || 1) - 1) % ZMAP_ROUNDS) + 1), tot = story ? ROUNDS : ZMAP_ROUNDS;
+  var sala = (n - 1 + f) / tot;
+  var a = $('pgRound'), b = $('pgSala');
+  a.style.width = Math.round(f * 100) + '%'; b.style.width = Math.round(sala * 100) + '%';
+  var lab = story ? 'SALA ' + (G.phase + 1) : 'MAPA';
+  if ($('pgSalaLab').textContent !== lab) $('pgSalaLab').textContent = lab;
+}
 function updateHud() {
   var story = G.mode === 'story';
+  updateProg();
   setText('lab', el.lab, story ? 'Fase' : 'Oleada');
   setText('wave', el.wave, String(story ? G.phase + 1 : G.wave));
   setText('sub', el.sub, story ? 'Ronda ' + G.wip + '/' + ROUNDS + ' · Rechazadas: ' + G.kills : 'Rechazadas: ' + G.kills);
@@ -4735,7 +4764,9 @@ function newKinds(R) {
     stagiario: R >= 2 ? Math.floor((R - 1) * 0.6) : 0, reloj: R >= 3 ? Math.floor((R - 2) * 0.5) : 0, encuesta: R >= 4 ? Math.floor((R - 3) * 0.5) : 0,
     maquina: R >= 5 ? Math.floor((R - 4) * 0.4) : 0, coach: R >= 6 ? Math.floor((R - 5) * 0.5) : 0, baja: R >= 7 ? Math.floor((R - 6) * 0.5) : 0,
     grapas: R >= 5 ? Math.floor((R - 4) * 0.5) : 0, webinar: R >= 6 ? Math.floor((R - 5) * 0.5) : 0, powerpoint: R >= 7 ? Math.floor((R - 6) * 0.5) : 0,
-    tupper: R >= 8 ? Math.floor((R - 7) * 0.5) : 0, indefinido: R >= 10 ? 1 + Math.floor((R - 10) * 0.5) : 0 };
+    tupper: R >= 8 ? Math.floor((R - 7) * 0.5) : 0,
+    spam: R >= 2 ? Math.floor((R - 1) * 0.7) : 0, postit: R >= 2 ? Math.floor((R - 1) * 0.6) : 0, excel: R >= 3 ? Math.floor((R - 2) * 0.6) : 0,
+    router: R >= 4 ? Math.floor((R - 3) * 0.5) : 0, organigrama: R >= 5 ? Math.floor((R - 4) * 0.5) : 0, indefinido: R >= 10 ? 1 + Math.floor((R - 10) * 0.5) : 0 };
 }
 function ringShot(e, n, dmg, speed) {
   var cy = e.T.h / 2 + 0.35, off = rnd(0, 6.283);
@@ -6230,11 +6261,11 @@ function updateRearWarn(dt) {
 function startWave(n0) {
   if (n0 >= 5) unlockAch('zombi');
   refillHealth();
-  /* En Zombies, las cantidades se reinician en cada mapa (8 rondas); el número real sigue en n0 */
-  var n = G.mode === 'survival' ? ((n0 - 1) % 8) + 1 : n0;
+  /* En Zombies, las cantidades se reinician en cada mapa (5 rondas); el número real sigue en n0 */
+  var n = G.mode === 'survival' ? ((n0 - 1) % ZMAP_ROUNDS) + 1 : n0;
   if (G.online && NG.host) setTimeout(function () { if (NG.r) NG.r.emit('ev', { t: 'wave', n: n0, ev: (MAP_EVENT[curLoc] || []).indexOf(curEv) }).catch(function () {}); }, 0);
   if (G.mode === 'survival') {
-    var zl = ZOMBIE_ORDER[Math.floor((n0 - 1) / 8) % ZOMBIE_ORDER.length];
+    var zl = ZOMBIE_ORDER[Math.floor((n0 - 1) / ZMAP_ROUNDS) % ZOMBIE_ORDER.length];
     if (zl !== curLoc) { loadZombieMap(n0); toast('MAPA · ' + MAPS[zl].name + ' · ' + curEv.t + ': ' + curEv.d); }
   }
   G.wave = n0; var q = [], ns = 4 + n * 3, nr = n >= 2 ? Math.floor(n * 1.5) : 0, nc = n >= 4 ? Math.floor((n - 3) * 1.2) : 0;
@@ -6251,17 +6282,17 @@ function startWave(n0) {
     if (evCount > 1) { var extra = Math.round(q.length * (evCount - 1)); for (var xi = 0; xi < extra; xi++) q.push('solicitud'); shuffle(q); }
     else if (evCount < 1) q = q.slice(0, Math.max(3, Math.round(q.length * evCount)));
   }
-  G.toSpawn = q; G.spawnT = 1.8; G.waveDone = false; G.waveBreak = 0;
+  G.toSpawn = q; G.roundTot = q.length; G.spawnT = 1.8; G.waveDone = false; G.waveBreak = 0;
   banner((G.mode === 'survival' ? 'CONTRATOS · ' : '') + 'OLEADA ' + n0, bossK && TYPES[bossK].pat ? 'Llega el jefe: ' + TYPES[bossK].name : (n % 9 === 0 ? 'Llega el contrato final' : (n % 3 === 0 ? 'Llega la entrevista de 7 rondas' : 'Rechaza todas las ofertas'))); sfx.wave();
 }
 function startPhaseWave() {
   refillHealth();
   var ph = PHASES[G.phase], last = G.wip >= ROUNDS, tpl = ph.w[G.wip > ROUNDS / 2 ? 1 : 0], q = [], i;
   /* Cada ronda escala la plantilla: de ×0,6 en la primera a ×1,2 en la última */
-  var mul = 0.6 + 0.6 * (G.wip - 1) / (ROUNDS - 1), c = {};
+  var mul = 0.8 + 0.7 * (G.wip - 1) / (ROUNDS - 1), c = {};
   Object.keys(tpl).forEach(function (k) { if (k !== 'boss') c[k] = Math.max(tpl[k] ? 1 : 0, Math.round(tpl[k] * mul)); });
   if (last && tpl.boss) c.boss = tpl.boss;
-  else if (G.wip === ROUNDS / 2 && G.phase >= 2) c.boss = 'entrevista';
+  else if (G.wip === 3 && G.phase >= 2) c.boss = 'entrevista';
   G.rSnap = { euros: G.euros, score: G.score, kills: G.kills, wip: G.wip }; saveGame(G.phase, G.wip);
   for (i = 0; i < (c.sol || 0); i++) q.push('solicitud');
   for (i = 0; i < (c.req || 0); i++) q.push('requisito');
@@ -6274,7 +6305,7 @@ function startPhaseWave() {
   /* Conserva la aparición de tipos de enemigos por fase y ronda. */
   var nk2 = newKinds(G.phase * 2 + Math.ceil(G.wip / 4)); Object.keys(nk2).forEach(function (kind) { for (var m3 = 0; m3 < nk2[kind]; m3++) q.push(kind); });
   shuffle(q); q = scaleQ(q); if (c.boss) q.splice(Math.floor(q.length / 2), 0, c.boss);
-  G.wave = roundIdx(); G.toSpawn = q; G.spawnT = 1.8; G.waveDone = false; G.waveBreak = 0;
+  G.wave = roundIdx(); G.toSpawn = q; G.roundTot = q.length; G.spawnT = 1.8; G.waveDone = false; G.waveBreak = 0;
   banner(G.wip === 1 ? ph.name : (last ? 'RONDA FINAL' : 'RONDA ' + G.wip), 'Fase ' + (G.phase + 1) + ' · ronda ' + G.wip + ' de ' + ROUNDS); sfx.wave();
   var rl = G.wip === 1 ? ph.radio[0] : (last ? ph.radio[1] : null);
   if (rl) setTimeout(function () { if (G.state === 'playing') radio(rl); }, 2600);
@@ -6312,14 +6343,13 @@ function updateWaves(dt) {
    partida) simula enemigos, oleadas, objetos y la IA de los personajes libres, y manda el estado
    unas 8 veces por segundo. Cada jugador mueve y dispara al suyo y manda sus impactos al anfitrión.
    Transporte: la sala `room` dentro de claude.ai, o un WebSocket al Worker de Cloudflare. */
-var NETC = ['bilal', 'aliado', 'andres', 'heverton', 'sonrisas', 'visto', 'respeto'];
+var NETC = ['bilal', 'aliado', 'andres', 'heverton', 'sonrisas', 'respeto'];
 /* Solo jugables online: si nadie los elige no aparecen ni los lleva la IA */
 var NETFX = {
   sonrisas: { r: 7, color: 0x2f9e5a, toast: 'CURA A LOS QUE ESTÁN CERCA', lines: ['¡Sonreíd, que es gratis! Hasta que os lo descuenten de la nómina.', 'Esta risa se pega. La tos del lunes, no tanto.', 'Con una sonrisa se rechaza todo mejor.'], hello: 'Soy Eusebio-sama, de relaciones públicas. Me río yo y os curáis vosotros.' },
-  visto: { r: 10, color: 0x2aa3df, toast: 'LAS OFERTAS CERCANAS VAN MÁS LENTAS', lines: ['Visto. Ya contestaré. O no.', 'Doble check azul y ni una respuesta.', 'Tu oferta es muy importante para mí. Espera en la cola.'], hello: 'Soy Valentin. He leído todas las ofertas. No he contestado a ninguna.' },
   respeto: { r: 6.5, color: 0xe0382d, toast: 'ONDA QUE EMPUJA Y DAÑA', lines: ['Con todo el respeto: no.', 'Agradezco su interés. Fuera de aquí.', 'Le respondo con la mano en el corazón. Bueno, en el corazón no.'], hello: 'Soy Dr House. Rechazo cada oferta con muchísimo respeto y un gesto muy claro.' }
 };
-var NETAB_DEF = { bilal: { n: 'CAFÉ DOBLE', cd: 18 }, aliado: { n: 'RÁFAGA', cd: 18 }, andres: { n: 'ESCUDO', cd: 20 }, heverton: { n: 'SEÑUELO', cd: 22 }, sonrisas: { n: 'RISA CONTAGIOSA', cd: 24 }, visto: { n: 'EN VISTO', cd: 22 }, respeto: { n: 'CON RESPETO', cd: 20 } };
+var NETAB_DEF = { bilal: { n: 'CAFÉ DOBLE', cd: 18 }, aliado: { n: 'RÁFAGA', cd: 18 }, andres: { n: 'ESCUDO', cd: 20 }, heverton: { n: 'SEÑUELO', cd: 22 }, sonrisas: { n: 'RISA CONTAGIOSA', cd: 24 }, respeto: { n: 'CON RESPETO', cd: 20 } };
 var NG = { r: null, code: '', host: false, hostPeer: null, me: null, c: null, started: false, claimed: {}, peers: [], hum: [], pup: {}, ens: {}, pks: {}, ai: {},
   eid: 0, pid: 0, newProj: [], hitBuf: {}, slowBuf: {}, hurtBuf: {}, hurtDirBuf: {}, snapT: 0, poseT: 0, hitT: 0, overT: 0, ab: 0, slowT: 0, unsub: [], menu: false };
 function r1(v) { return Math.round(v * 10) / 10; }
@@ -6719,9 +6749,6 @@ function netFxApply(k, x, z) {
   if (k === 'sonrisas') {
     sfx.pickup();
     if (!P.down && Math.hypot(P.x - x, P.z - z) < fx.r) { G.hp = Math.min(G.maxHp, G.hp + 35); if (NG.c !== k) toast('EUSEBIO-SAMA TE HA CONTAGIADO LA RISA · +35'); }
-  } else if (k === 'visto') {
-    sfx.summon();
-    if (NG.host) for (i = 0; i < G.enemies.length; i++) { e = G.enemies[i]; if (Math.hypot(e.x - x, e.z - z) < fx.r) e.slowT = 5; }
   } else {
     sfx.boom(); sparkBurst(new THREE.Vector3(x, 0.8, z), sparkMat, 22, 7, 2.4);
     if (Math.hypot(P.x - x, P.z - z) < 8) G.shake = Math.max(G.shake, 0.25);
@@ -8874,7 +8901,7 @@ function renderAch() {
   });
   $('achCount').textContent = got.length + ' / ' + ACH.length + ' desbloqueados';
 }
-var CAST = ['bilal', 'aliado', 'andres', 'heverton', 'lefillas', 'gato', 'bucle', 'nomina', 'sonrisas', 'visto', 'respeto'];
+var CAST = ['bilal', 'aliado', 'andres', 'heverton', 'lefillas', 'gato', 'bucle', 'nomina', 'sonrisas', 'respeto'];
 function renderChars() {
   var box = $('charGrid'); box.innerHTML = '';
   CAST.forEach(function (k) {
