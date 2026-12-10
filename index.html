@@ -1567,6 +1567,7 @@ function giveAmmo() {
 }
 /* Recarga terminada: el cargador se llena desde la reserva común */
 function reloadNow() {
+  G.bounce = 1; /* el arma rebota al volver a la mano */
   var k = G.wcur, take = Math.min(magSize(k) - (G.ammoMap[k] | 0), G.pool | 0);
   if (take > 0) { G.ammoMap[k] = (G.ammoMap[k] | 0) + take; G.pool -= take; }
 }
@@ -4183,8 +4184,10 @@ function shotVisual(a, b, wk) {
   G.shots.push({ m: bm, a: a.clone(), b: b.clone(), t: 0, dur: Math.min(0.16, len / 120), c: L.c });
 }
 /* Grapa expulsada por la boca de la grapadora: sale hacia arriba y a un lado, con giro, y cae */
+var STAPLE_GEO = null, STAPLE_MAT = null;
 function ejectStaple() {
-  var m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.02), new THREE.MeshBasicMaterial({ color: 0xffd87a }));
+  if (!STAPLE_GEO) { STAPLE_GEO = new THREE.BoxGeometry(0.03, 0.008, 0.02); STAPLE_MAT = new THREE.MeshBasicMaterial({ color: 0xffd87a }); }
+  var m = new THREE.Mesh(STAPLE_GEO, STAPLE_MAT);
   curMuzzle.getWorldPosition(m.position); scene.add(m);
   G.fx.push({ m: m, vx: xa.x * 1.6 + ya.x * 1.8, vy: xa.y * 1.6 + ya.y * 1.8, vz: xa.z * 1.6 + ya.z * 1.8, life: 0.8, max: 0.8, spin: 20, grav: 9, base: 1 });
 }
@@ -5997,7 +6000,8 @@ function netJoin(code, host) {
   }).then(function () { $('btnNetNew').disabled = $('btnNetJoin').disabled = false; });
 }
 function netPeers(ch) {
-  NG.peers = (ch.peers || []).slice();
+  /* Los jugadores del PVP comparten sala con el cooperativo: aquí no cuentan */
+  NG.peers = (ch.peers || []).filter(function (p) { return !(p.presence && p.presence.pv); });
   var me = null, hp = null;
   NG.peers.forEach(function (p) { if (p.sameTab) me = p.peer; var s = p.presence || {}; if (s.h === 1 && (hp === null || p.peer < hp)) hp = p.peer; });
   if (me) NG.me = me;
@@ -6433,7 +6437,8 @@ function clearWorld() {
   (G.shots || []).forEach(function (s) { scene.remove(s.m); }); G.shots = [];
   G.proj.forEach(function (p) { scene.remove(p.m); }); G.proj = [];
   G.eproj.forEach(function (p) { scene.remove(p.m); }); G.eproj = [];
-  G.hazards.forEach(function (h) { scene.remove(h.m); }); G.hazards = [];
+  G.hazards.forEach(function (h) { scene.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); }); G.hazards = [];
+  fxRings.forEach(function (f) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); }); fxRings.length = 0;
   Object.keys(NG.pks).forEach(function (k) { scene.remove(NG.pks[k].g); }); NG.pks = {}; NG.ens = {}; NG.newProj = []; NG.hurtBuf = {}; NG.hitBuf = {}; NG.slowBuf = {};
   clearAbilities();
   G.toSpawn = []; el.stamps.innerHTML = '';
@@ -6959,6 +6964,7 @@ function updateWeapon(dt) {
   /* Cambio de arma: la nueva sube desde abajo en unos 0,24 s (1 = abajo) */
   WM.raise = Math.max(0, WM.raise - dt / 0.24);
   var raise = ease(WM.raise);
+  G.bounce = Math.max(0, (G.bounce || 0) - dt * 5);
   var ri = RARITY_ORDER.indexOf(WEAPONS[G.wcur].rarity || 'comun');
   /* Balanceo del arma: sigue el giro con un ligero retraso */
   var sd = Math.exp(-dt * 9); P.swayX *= sd; P.swayY *= sd;
@@ -6975,9 +6981,9 @@ function updateWeapon(dt) {
   if (INS.on) { INS.t += dt; INS.yaw += dt * 0.9; if (INS.t >= INS.dur) endInspect(); }
   /* En pantalla vertical el campo de visión es estrecho: el arma se acerca al centro para no salirse del encuadre */
   var lat = clamp(camera.aspect, 0.42, 1);
-  var nx = b[0] * lat + bb.x - swx * 0.12 + jit, ny = b[1] + bb.y + swy * 0.08 - 0.22 * low - 0.28 * raise + tap * 0.012 * low + (ri >= 3 ? Math.sin(G.t * 2.2) * 0.012 * (1 - INS.k) : 0);
+  var nx = b[0] * lat + bb.x - swx * 0.12 + jit, ny = b[1] + bb.y + swy * 0.08 - 0.22 * low - 0.28 * raise + tap * 0.012 * low + (ri >= 3 ? Math.sin(G.t * 2.2) * 0.012 * (1 - INS.k) : 0) - 0.08 * Math.sin((1 - G.bounce) * Math.PI) * G.bounce;
   var nz = b[2] + G.recoil * 0.07 * kk * (1 + 0.3 * ri) - pk * 0.22 + 0.05 * low;
-  var nrx = G.recoil * 0.12 * kk - 0.75 * low - 0.6 * raise - pk * 0.7 + swy * 0.5 + bb.p + tap * 0.06 * low, nry = 0.04 + swx * 0.6, nrz = 0.35 * low + 0.3 * raise + swx * 0.4 + bb.r + (G.reload > 0 && ri >= 2 ? Math.sin(rl * Math.PI * 2) * 0.35 * (ri - 1) : 0);
+  var nrx = G.recoil * 0.12 * kk - 0.75 * low - 0.6 * raise - pk * 0.7 + swy * 0.5 + bb.p + tap * 0.06 * low, nry = 0.04 + swx * 0.6, nrz = 0.35 * low + 0.3 * raise + swx * 0.4 + bb.r + (G.reload > 0 ? Math.sin(rl * Math.PI) * 0.12 : 0) + (G.reload > 0 && ri >= 2 ? Math.sin(rl * Math.PI * 2) * 0.35 * (ri - 1) : 0);
   /* Presentación: centro de la pantalla, girando sobre sí mismo */
   var s = ease(INS.k), irx = -0.12 + Math.sin(INS.t * 0.7) * 0.08, iry = INS.yaw, iz = -0.62 * g.scale.x / 0.8;
   g.position.set(nx + (0 - nx) * s, ny + (0 - ny) * s, nz + (iz - nz) * s);
