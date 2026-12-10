@@ -4993,6 +4993,7 @@ function shoot() {
   if (G.ammoMap[G.wcur] <= 0) { emptyClick(); return; }
   endInspect();
   G.ammoMap[G.wcur]--; G.fireCd = w.rate * (G.rapid > 0 ? 0.5 : 1) * (G.perks.cadencia ? 0.8 : 1); G.recoil = 1; G.flash = 0.05; sfx[w.sfx]();
+  if (G.pvp && (w.type === 'hitscan' || w.type === 'spray')) G.fireCd = Math.max(G.fireCd, w.type === 'spray' ? 0.09 : 0.15);
   camera.updateMatrixWorld(true);
   camera.getWorldPosition(tmpC); camera.matrixWorld.extractBasis(xa, ya, za); fwd.copy(za).negate();
   curMuzzle.getWorldPosition(tmpV);
@@ -5008,8 +5009,12 @@ function shoot() {
   if (G.wcur === 'grapadora') ejectStaple();
   if (w.type === 'hitscan' || w.type === 'spray') {
     var targets = occluders.slice(); for (var i = 0; i < G.enemies.length; i++) targets.push(G.enemies[i].paper);
-    if (G.pvp) pvpTargets(targets);
-    if (w.type === 'hitscan') { raycaster.setFromCamera({ x: 0, y: 0 }, camera); raycaster.far = 90; }
+    if (G.pvp) {
+      pvpTargets(targets);
+      var spread = Math.max(w.spread || 0, 0.02);
+      dirv.copy(fwd).addScaledVector(xa, rnd(-spread, spread)).addScaledVector(ya, rnd(-spread, spread)).normalize();
+      raycaster.set(tmpC, dirv); raycaster.far = 40;
+    } else if (w.type === 'hitscan') { raycaster.setFromCamera({ x: 0, y: 0 }, camera); raycaster.far = 90; }
     else {
       dirv.copy(fwd).addScaledVector(xa, rnd(-w.spread, w.spread)).addScaledVector(ya, rnd(-w.spread, w.spread)).normalize();
       raycaster.set(tmpC, dirv); raycaster.far = w.range;
@@ -5020,7 +5025,7 @@ function shoot() {
       if (h.object.userData.enemy) damageEnemy(h.object.userData.enemy, w.dmg * dm);
       else if (h.object.userData.bot) pvpHitBot(h.object.userData.bot, w.dmg * dm);
       else if (w.type === 'hitscan') sparkBurst(h.point, sparkMat, 5, 2, 1);
-    } else { raycaster.ray.at(w.type === 'hitscan' ? 60 : w.range, tmpD); end = tmpD.clone(); }
+    } else { raycaster.ray.at(G.pvp ? raycaster.far : (w.type === 'hitscan' ? 60 : w.range), tmpD); end = tmpD.clone(); }
     if (w.type === 'hitscan') {
       if (G.pvp) pvShotFx(tmpV, end, G.wcur); else shotVisual(tmpV.clone(), end, G.wcur);
     } else {
@@ -5030,7 +5035,7 @@ function shoot() {
       }
     }
   } else if (G.pvp) {
-    pvpFireProj(w, dm);
+    pvpFireProj(w);
   } else {
     tgt.copy(tmpC).addScaledVector(fwd, 24);
     var n = w.type === 'pellets' ? w.pellets : 1;
@@ -7488,7 +7493,7 @@ function pvShowWeapon() {
   var cur = pvCur(), W = WEAPONS[cur.w]; if (!W) return;
   $('pvGunName').textContent = W.name.toUpperCase();
   var rs = rarityOf(cur.w);
-  $('pvGunRar').textContent = rs.label + ' · MISMO DAÑO PARA TODAS LAS ARMAS';
+  $('pvGunRar').textContent = rs.label + (W.type === 'explosive' ? ' · DAÑO EN ÁREA' : '');
   $('pvGunRar').style.color = rs.css;
   $('pvGunDesc').textContent = W.desc || '';
   pvPrevShow(cur.w, cur.asp);
@@ -7560,19 +7565,32 @@ function pvpPunch(cx, cz, fx, fz, w) {
     pvHitEnt(e, PV_HIT, PV.me.team, PV.myKey);
   });
 }
-/* Armas con proyectil: se resuelven como disparos directos (y se ve su trazo). Los perdigones reparten el daño */
+/* Los proyectiles usan el primer impacto del trazo. Los perdigones reparten el daño del disparo. */
 function pvpFireProj(w) {
   if (!PV.me) return;
   var targets = occluders.slice(); pvpTargets(targets);
-  var n = w.type === 'pellets' ? w.pellets : 1, sp = w.spread || 0.02, per = PV_HIT / n;
+  var n = w.type === 'pellets' ? w.pellets : 1, sp = w.spread || 0.02;
+  var reduced = G.wcur === 'sopladora' || G.wcur === 'leche';
+  var per = (reduced ? PV_HIT * 0.7 : PV_HIT) / n;
   curMuzzle.getWorldPosition(tmpV);
   var from = tmpV.clone();
   for (var q = 0; q < n; q++) {
     dirv.copy(fwd).addScaledVector(xa, rnd(-sp, sp)).addScaledVector(ya, rnd(-sp, sp)).normalize();
     raycaster.set(tmpC, dirv); raycaster.far = w.range || 45;
     var hits = raycaster.intersectObjects(targets, false), end;
-    if (hits.length) { end = hits[0].point.clone(); if (hits[0].object.userData.bot) pvHitEnt(hits[0].object.userData.bot, per, PV.me.team, PV.myKey); }
-    else { raycaster.ray.at(raycaster.far, tmpD); end = tmpD.clone(); }
+    if (hits.length) {
+      end = hits[0].point.clone();
+      var direct = hits[0].object.userData.bot;
+      if (w.type === 'explosive') {
+        var radius = 3.5;
+        sparkBurst(end, sparkMat, 16, 7, 2.4);
+        for (var i = occluders.length; i < targets.length; i++) {
+          var e = targets[i].userData.bot;
+          var d = e === direct ? 0 : Math.hypot(end.x - e.x, end.y - 1, end.z - e.z);
+          if (d < radius) pvHitEnt(e, PV_HIT * (1 - 0.6 * d / radius), PV.me.team, PV.myKey);
+        }
+      } else if (direct) pvHitEnt(direct, per, PV.me.team, PV.myKey);
+    } else { raycaster.ray.at(raycaster.far, tmpD); end = tmpD.clone(); }
     pvShotFx(from, end, G.wcur);
   }
 }
