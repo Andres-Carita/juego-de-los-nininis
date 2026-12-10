@@ -65,6 +65,7 @@
   --paper: #f1efe6;
   --paper-2: #d8d5c6;
   --stamp: #e0382d;
+  --stamp-deep: #c52a20;
   --fluor: #a8e0c0;
   --muted: #8a9c94;
   --disp: 'Anton', Impact, 'Arial Narrow', sans-serif;
@@ -102,7 +103,9 @@ body {
 .tag.tl { left: 14px; top: 14px; transform: rotate(-1.5deg); }
 .tag.tr { right: 14px; top: 14px; transform: rotate(1.2deg); align-items: flex-end; }
 .tag small { font-size: 12px; color: #4b5552; font-variant-numeric: tabular-nums; }
-.combo { font-family: var(--disp); color: var(--stamp); font-size: 20px; letter-spacing: .05em; height: 22px; }
+/* El combo solo ocupa sitio cuando hay combo (el texto vacío no reserva alto) */
+.combo { font-family: var(--disp); color: var(--stamp); font-size: 20px; letter-spacing: .05em; line-height: 1; margin-top: 2px; }
+.combo:empty { display: none; }
 
 .radio { position: absolute; left: 14px; top: 104px; display: flex; gap: 10px; align-items: center; background: var(--paper); color: var(--ink); padding: 6px 12px 6px 6px; box-shadow: 3px 3px 0 rgba(0,0,0,.65); max-width: min(380px, 46%); opacity: 0; }
 .radio img { width: 48px; height: 48px; object-fit: cover; object-position: top; background: #cfd3c8; flex: 0 0 auto; }
@@ -120,14 +123,17 @@ body {
 .pchip { display: inline-block; max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--disp); font-weight: 400; font-size: 16px; line-height: 1; letter-spacing: .05em; text-transform: uppercase; text-shadow: none; color: var(--ink); background: var(--paper); padding: 3px 7px 2px; box-shadow: 2px 2px 0 #000; transform: rotate(-1.5deg); }
 .bar { height: 16px; background: rgba(0,0,0,.6); border: 2px solid var(--paper); margin-top: 4px; }
 .bar > i { display: block; height: 100%; width: 100%; background: var(--fluor); transition: width .15s linear; }
+/* Aviso principal de vida baja: la barra se pone roja y solo pulsa por debajo del 30 % */
+.bl.low .bar { border-color: var(--stamp); }
 .bl.low .bar > i { background: var(--stamp); }
+.bl.low .bar { animation: hpPulse 1.1s ease-in-out infinite; }
+@keyframes hpPulse { 0%, 100% { box-shadow: 0 0 0 rgba(224,56,45,0); } 50% { box-shadow: 0 0 12px rgba(224,56,45,.9); } }
 /* Regeneración de vida: la barra brilla en verde y cruza un destello mientras la vida se recupera sola */
 .bl.regen .bar { position: relative; overflow: hidden; border-color: #9dffb8; animation: regenGlow 1.4s ease-in-out infinite; }
 .bl.regen .bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: linear-gradient(90deg, rgba(157,255,184,0), rgba(157,255,184,.75), rgba(157,255,184,0)); animation: regenSheen 1.4s linear infinite; pointer-events: none; }
 .bl.regen #hpTxt { color: #9dffb8; text-shadow: 0 0 8px rgba(157,255,184,.9), 0 1px 2px #000; }
 @keyframes regenGlow { 0%, 100% { box-shadow: 0 0 0 rgba(157,255,184,0); } 50% { box-shadow: 0 0 14px rgba(157,255,184,.85); } }
 @keyframes regenSheen { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-.warn { color: var(--stamp); font-size: 12px; letter-spacing: .08em; height: 16px; margin-top: 4px; text-shadow: 0 1px 2px #000; text-transform: uppercase; }
 
 .br { position: absolute; right: 14px; bottom: 14px; width: 252px; text-align: right; text-shadow: 0 2px 4px #000; }
 .br .big { font-family: var(--disp); font-size: 52px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -166,6 +172,15 @@ body {
 .cross .c { left: -15px; top: -1px; width: 8px; height: 2px; }
 .cross .d { left: 7px; top: -1px; width: 8px; height: 2px; }
 .cross .e { left: -1px; top: -1px; width: 2px; height: 2px; }
+/* La mira se abre con el retroceso (--k lo fija el HUD según G.recoil) */
+.cross { --k: 0; transition: transform .07s ease-out; }
+.cross .a { transform: translateY(calc(var(--k) * -1px)); }
+.cross .b { transform: translateY(calc(var(--k) * 1px)); }
+.cross .c { transform: translateX(calc(var(--k) * -1px)); }
+.cross .d { transform: translateX(calc(var(--k) * 1px)); }
+.cross i { transition: transform .07s ease-out, background .08s; }
+/* Acierto: las cuatro aspas se ponen rojas y la mira da un pequeño golpe de escala, 90 ms */
+.cross.hit { transform: scale(1.25); }
 .cross.hit i { background: var(--stamp); }
 /* Inspección (tecla I): marco de presentación con las esquinas del color de la rareza, rótulo y barra de tiempo */
 .insp { position: absolute; inset: 0; z-index: 2; pointer-events: none; --rc: var(--paper); }
@@ -218,7 +233,19 @@ body {
 .keys dd { margin: 0; }
 @media (max-width: 480px) { .keys { grid-template-columns: 1fr; gap: 0; } .keys dt { margin-top: 6px; } .keys dd { margin-bottom: 2px; } }
 .btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-.btn { font-family: var(--disp); font-size: 24px; letter-spacing: .06em; text-transform: uppercase; background: #c52a20; color: #fff; border: 4px solid var(--ink); padding: 8px 22px 9px; cursor: pointer; box-shadow: 5px 5px 0 var(--ink); }
+/* Menú inicial agrupado: Jugar, Competir y Ajustes. El rojo principal solo es HISTORIA */
+.mgrp { margin-top: 12px; }
+.mgrp-lab { margin: 0; font-family: var(--disp); font-weight: 400; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #4b5552; border-bottom: 1px dashed #4b5552; padding-bottom: 2px; }
+.mgrp .btnrow { margin-top: 6px; }
+/* Bloque de ajustes reutilizado en el menú y en la pausa (se mueve entre los dos) */
+.ajustes { margin-top: 4px; }
+.ctrl-panel { margin-top: 10px; }
+.ctrl-panel > summary { cursor: pointer; font-family: var(--disp); font-size: 18px; letter-spacing: .08em; list-style: none; border-bottom: 2px solid var(--ink); padding-bottom: 3px; }
+.ctrl-panel > summary::-webkit-details-marker { display: none; }
+.ctrl-panel > summary::before { content: '+ '; color: var(--stamp); }
+.ctrl-panel[open] > summary::before { content: '− '; }
+.ctrl-panel .keys { margin-top: 8px; }
+.btn { font-family: var(--disp); font-size: 24px; letter-spacing: .06em; text-transform: uppercase; background: var(--stamp-deep); color: #fff; border: 4px solid var(--ink); padding: 8px 22px 9px; cursor: pointer; box-shadow: 5px 5px 0 var(--ink); }
 .btn.alt { background: var(--ink); color: var(--paper); }
 .btn.ghost { background: var(--paper); color: var(--ink); }
 .btn:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--ink); }
@@ -383,8 +410,6 @@ body {
 #gl { transition: filter 1.2s ease; }
 #gl.dead { filter: grayscale(.9) contrast(1.2) brightness(.75); }
 .vig2 { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,.6) 100%); }
-.hud.low .vig2 { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(190,20,20,.55) 100%); animation: heart 1.1s ease-in-out infinite; }
-@keyframes heart { 0%, 100% { opacity: .55; } 18% { opacity: 1; } 36% { opacity: .6; } 52% { opacity: .95; } }
 
 /* Pantalla de muerte */
 .death { justify-content: center; padding: 20px 5%; background: radial-gradient(ellipse at 50% 38%, rgba(125,12,12,.82), rgba(10,0,0,.97) 78%); }
@@ -434,7 +459,7 @@ body {
 @keyframes dsign { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .death.go, .death.go * { animation-duration: .01s !important; animation-delay: 0s !important; }
-  .hud.low .vig2 { animation: none; }
+  .bl.low .bar { animation: none; }
 }
 
 @media (max-width: 760px) {
@@ -464,18 +489,21 @@ body {
   .wlist .cat i.rar { font-size: 7.5px; padding: 1px 3px 0; white-space: normal; }
   .allytag b { font-size: 16px; }
   .squad .top { font-size: 14px; }
-  .pw { max-width: 90%; bottom: 170px; }
+  /* De abajo arriba: selector y cargador, habilidades (Z X V), cafés/subsidio (.pw) y avisos de interacción, cada uno con su franja */
   .abil { bottom: 146px; }
-  .interact, .revive { bottom: 196px; }
+  .pw { max-width: 90%; bottom: 186px; }
+  .interact, .revive { bottom: 226px; }
   .allytag { top: 124px; bottom: auto; min-width: 0; width: 110px; }
   .nettag { top: 124px; bottom: auto; }
   .squad { top: 124px; bottom: auto; width: 130px; }
-  .radio { top: 212px; max-width: 70%; }
+  /* El radio va sobre el selector y las habilidades, a la altura de la mitad de la pantalla, sin tapar el panel de compañeros */
+  .radio { top: auto; bottom: 252px; max-width: 92%; }
+  .toast { top: 50%; }
 }
 /* Móvil apaisado (poca altura): no caben los paneles laterales; se ocultan y el radio sube */
 @media (max-height: 480px) and (max-width: 900px) {
   .allytag, .squad { display: none; }
-  .radio { top: 124px; }
+  .radio { top: 124px; bottom: auto; }
 }
 /* Minimapa */
 .minimap { position: absolute; z-index: 1; right: 14px; top: 112px; width: 190px; height: 190px; background: #0f1412; border: 3px solid var(--paper); box-shadow: 3px 3px 0 rgba(0,0,0,.65); }
@@ -611,7 +639,6 @@ body {
     <div class="bl" id="blHp">
       <div class="lab"><span class="labl"><b class="pchip" id="hPName" hidden></b><span>Nivel de nini</span></span><span id="hpTxt">100</span></div>
       <div class="bar"><i id="hpFill"></i></div>
-      <div class="warn" id="hpWarn"></div>
     </div>
 
     <div class="revive" id="reviveBox" hidden><span class="lab" id="reviveLab">SANANDO</span><div class="rbar"><i id="reviveFill"></i></div></div>
@@ -693,21 +720,7 @@ body {
         <div class="formno">Formulario de rechazo · N.º 000127</div>
         <h1>OPERACIÓN <em>NINI</em></h1>
         <p>La oficina está llena de ofertas de empleo y todas quieren contratarte. Destrúyelas antes de que te alcancen. Si tu nivel de nini llega a cero, te contratan y pierdes.</p>
-      <dl class="keys">
-        <dt>W A S D · Ratón</dt><dd>Moverte · Apuntar</dd>
-        <dt>Clic</dt><dd>Disparar · con los puños, golpear</dd>
-        <dt>1 · 2 · 3 · Rueda</dt><dd>Principal · Secundaria · Puños. La rueda cambia de arma</dd>
-        <dt>I</dt><dd>Inspeccionar el arma. I o un disparo lo cierran</dd>
-        <dt>C</dt><dd>Agacharse (esquiva lo que vuela alto)</dd>
-        <dt>Z · X · V</dt><dd>Escudo de Andrés · Señuelo de Heverton · Ráfaga de Lefal</dd>
-        <dt>Shift · Espacio</dt><dd>Correr · Saltar</dd>
-        <dt>R · M · Esc</dt><dd>Recargar · Sonido · Pausa</dd>
-        <dt>L · N</dt><dd>Pantalla completa · Minimapa</dd>
-      </dl>
-      <label class="sens" for="sensA"><span>Sensibilidad</span><input type="range" id="sensA" min="1" max="100" step="1" value="40"><b id="sensAv">40</b></label>
-      <label class="sens" for="smA"><span>Suavizado</span><input type="range" id="smA" min="0" max="10" step="1" value="3"><b id="smAv">3</b></label>
-      <label class="sens chk" for="invA"><input type="checkbox" id="invA"><span>Invertir eje vertical</span></label>
-      <label class="sens" for="fovA"><span>Campo de visión</span><input type="range" id="fovA" min="55" max="100" step="1" value="75"><b id="fovAv">75</b></label>
+        <p class="best">Controles: en la partida, Esc abre la pausa.</p>
       </div>
       <div class="menu-r">
         <div id="mapPick" hidden>
@@ -721,19 +734,40 @@ body {
           <input type="text" id="nameIn" maxlength="10" placeholder="ESCRIBE TU NOMBRE" autocomplete="off" aria-required="true" aria-describedby="nameWarn">
           <p class="nb-warn" id="nameWarn" role="alert" hidden>Escribe tu nombre para empezar (máx. 10 caracteres)</p>
         </div>
+        <div class="mgrp">
+          <h3 class="mgrp-lab">Jugar</h3>
+          <div class="btnrow">
+            <button class="btn" id="btnStory" disabled>MODO HISTORIA</button>
+            <button class="btn ghost" id="btnNew" hidden>NUEVA HISTORIA</button>
+            <button class="btn ghost" id="btnSurv" disabled>ZOMBIES</button>
+            <button class="btn ghost" id="btnPvp" disabled>PVP · NUKETOWN 5 CONTRA 5</button>
+          </div>
+        </div>
+        <div class="mgrp">
+          <h3 class="mgrp-lab">Competir</h3>
+          <div class="btnrow">
+            <button class="btn ghost" id="btnOnline">ONLINE</button>
+            <button class="btn ghost" id="btnBoard">CLASIFICACIÓN</button>
+          </div>
+        </div>
+        <div class="mgrp">
+          <h3 class="mgrp-lab">Ajustes</h3>
+          <div class="btnrow">
+            <button class="btn ghost" id="btnShape">PERSONALIZAR EQUIPO</button>
+            <button class="btn ghost" id="btnFsA" hidden>PANTALLA COMPLETA</button>
+          </div>
+          <div class="ajustes-slot" id="slotStart"><div class="ajustes" id="ajustes">
+            <label class="sens" for="sensA"><span>Sensibilidad</span><input type="range" id="sensA" min="1" max="100" step="1" value="40"><b id="sensAv">40</b></label>
+            <label class="sens" for="smA"><span>Suavizado</span><input type="range" id="smA" min="0" max="10" step="1" value="3"><b id="smAv">3</b></label>
+            <label class="sens chk" for="invA"><input type="checkbox" id="invA"><span>Invertir eje vertical</span></label>
+            <label class="sens" for="fovA"><span>Campo de visión</span><input type="range" id="fovA" min="55" max="100" step="1" value="75"><b id="fovAv">75</b></label>
+          </div></div>
+        </div>
         <div class="btnrow">
-        <button class="btn" id="btnStory" disabled>MODO HISTORIA</button>
-        <button class="btn alt" id="btnNew" hidden>NUEVA HISTORIA</button>
-        <button class="btn ghost" id="btnSurv" disabled>ZOMBIES</button>
-        <button class="btn ghost" id="btnPvp" disabled>PVP · NUKETOWN 5 CONTRA 5</button>
-        <button class="btn alt" id="btnOnline">ONLINE</button>
-        <button class="btn ghost" id="btnBoard">CLASIFICACIÓN</button>
-        <button class="btn ghost" id="btnShape">PERSONALIZAR EQUIPO</button>
-        <button class="btn ghost" id="btnBackMain" type="button">VOLVER AL MENÚ</button>
-        <button class="btn ghost" id="btnFsA" hidden>PANTALLA COMPLETA</button>
-      </div>
+          <button class="btn ghost" id="btnBackMain" type="button">VOLVER AL MENÚ</button>
+        </div>
         <p class="best" id="bestLine"></p>
-      <p class="note" id="touchNote" hidden>Este juego necesita teclado y ratón, así que no funciona en un móvil o tableta.</p>
+        <p class="note" id="touchNote" hidden>Este juego necesita teclado y ratón, así que no funciona en un móvil o tableta.</p>
       </div>
     </div>
   </div>
@@ -780,15 +814,25 @@ body {
       <h1>PAUSA</h1>
       <p>Nadie te ha contratado todavía. Haz clic para volver a la oficina.</p>
       <p class="best" id="pauseInfo"></p>
-      <p>WASD: moverte · Ratón o flechas: apuntar · Clic izquierdo: disparar · Espacio: saltar · Mayús: correr · C: agacharte.</p>
-      <p>R: recargar · 1/2/3 o rueda: cambiar de arma · I: inspeccionar · P: pausar o seguir · L: pantalla completa · N: mapa · M: sonido.</p>
-      <p>Zombies: E para comprar en cajas y máquinas · Mantén F para sanar a un aliado caído y G para reparar barricadas.</p>
-      <p>Habilidades: Z escudo · X señuelo · V ráfaga · Q habilidad del personaje en cooperativo.</p>
-      <p>El Nivel de nini es tu vida. Si llega a 0, te contratan.</p>
-      <label class="sens" for="sensB"><span>Sensibilidad</span><input type="range" id="sensB" min="1" max="100" step="1" value="40"><b id="sensBv">40</b></label>
-      <label class="sens" for="smB"><span>Suavizado</span><input type="range" id="smB" min="0" max="10" step="1" value="3"><b id="smBv">3</b></label>
-      <label class="sens chk" for="invB"><input type="checkbox" id="invB"><span>Invertir eje vertical</span></label>
-      <label class="sens" for="fovB"><span>Campo de visión</span><input type="range" id="fovB" min="55" max="100" step="1" value="75"><b id="fovBv">75</b></label>
+      <div class="ajustes-slot" id="slotPause"></div>
+      <details class="ctrl-panel">
+        <summary>CONTROLES</summary>
+        <dl class="keys">
+          <dt>W A S D · Ratón</dt><dd>Moverte · Apuntar</dd>
+          <dt>Clic</dt><dd>Disparar · con los puños, golpear</dd>
+          <dt>1 · 2 · 3 · Rueda</dt><dd>Principal · Secundaria · Puños. La rueda cambia de arma</dd>
+          <dt>I</dt><dd>Inspeccionar el arma. I o un disparo lo cierran</dd>
+          <dt>C</dt><dd>Agacharse (esquiva lo que vuela alto)</dd>
+          <dt>Z · X · V</dt><dd>Escudo de Andrés · Señuelo de Heverton · Ráfaga de Lefal</dd>
+          <dt>Shift · Espacio</dt><dd>Correr · Saltar</dd>
+          <dt>R · M · P · Esc</dt><dd>Recargar · Sonido · Pausa (P o Esc)</dd>
+          <dt>E</dt><dd>Zombies: comprar en cajas y máquinas</dd>
+          <dt>F · G</dt><dd>Mantén F para sanar a un aliado caído · G repara barricadas</dd>
+          <dt>Q</dt><dd>Habilidad del personaje en cooperativo</dd>
+          <dt>L · N</dt><dd>Pantalla completa · Minimapa</dd>
+        </dl>
+      </details>
+      <p class="best">El Nivel de nini es tu vida. Si llega a 0, te contratan.</p>
       <div class="btnrow">
         <button class="btn" id="btnResume">SEGUIR RECHAZANDO</button>
         <button class="btn ghost" id="btnPvpLoad" hidden>CAMBIAR ARSENAL</button>
@@ -4087,7 +4131,7 @@ function resolve(x, z, r) {
 /* ---------------- HUD ---------------- */
 var Hc = {};
 function setText(key, node, val) { if (Hc[key] !== val) { Hc[key] = val; node.textContent = val; } }
-var el = { lab: $('hLab'), wave: $('hWave'), sub: $('hSub'), score: $('hScore'), combo: $('hCombo'), eurWrap: $('hEurWrap'), eur: $('hEur'), hpFill: $('hpFill'), hpTxt: $('hpTxt'), hpWarn: $('hpWarn'), blHp: $('blHp'), pName: $('hPName'),
+var el = { lab: $('hLab'), wave: $('hWave'), sub: $('hSub'), score: $('hScore'), combo: $('hCombo'), eurWrap: $('hEurWrap'), eur: $('hEur'), hpFill: $('hpFill'), hpTxt: $('hpTxt'), blHp: $('blHp'), pName: $('hPName'),
   ammoNow: $('ammoNow'), ammoMag: $('ammoMag'), ammoSub: $('ammoSub'), wlist: $('wlist'), pwCafe: $('pwCafe'), pwSub: $('pwSub'), bossBar: $('bossBar'), bossFill: $('bossFill'), bossName: $('bossName'),
   vig: $('vig'), cross: $('cross'), banner: $('banner'), bnT: $('bnT'), bnS: $('bnS'), toast: $('toast'), stamps: $('stamps'), radio: $('radio'), radImg: $('radImg'), radName: $('radName'), radTxt: $('radTxt') };
 var allyTagEl = $('allyTag'), allyStEl = $('allySt'), allyPips = $('allyAm').children;
@@ -4103,7 +4147,27 @@ function updateAllyHud() {
 }
 function restart(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 function banner(t, s) { el.bnT.textContent = t; el.bnS.textContent = s || ''; restart(el.banner, 'go'); }
-function toast(t) { el.toast.textContent = t; restart(el.toast, 'go'); }
+/* Avisos en cola (máx. 3). Un aviso importante va antes que los de munición (low = true) y no se pisa con ellos */
+var TOAST_MS = 1800, toastQ = [], toastCur = null, toastTimer = 0;
+function toastShow(it) {
+  toastCur = it; el.toast.textContent = it.t; restart(el.toast, 'go');
+  clearTimeout(toastTimer); toastTimer = setTimeout(toastNext, TOAST_MS);
+}
+function toastNext() { toastCur = null; if (toastQ.length) toastShow(toastQ.shift()); }
+function toast(t, low) {
+  var it = { t: t, low: !!low };
+  if (!toastCur) { toastShow(it); return; }
+  if (!it.low && toastCur.low) { toastShow(it); return; }
+  if (toastCur.t === t || (toastQ.length && toastQ[toastQ.length - 1].t === t)) return;
+  if (toastQ.length >= 3) {
+    var j = -1; for (var k = toastQ.length - 1; k >= 0; k--) if (toastQ[k].low) { j = k; break; }
+    if (it.low || j < 0) return;
+    toastQ.splice(j, 1);
+  }
+  if (it.low) { toastQ.push(it); return; }
+  var f = -1; for (var m = 0; m < toastQ.length; m++) if (toastQ[m].low) { f = m; break; }
+  if (f < 0) toastQ.push(it); else toastQ.splice(f, 0, it);
+}
 function radio(line) {
   if (!line) return; G.radioAt = G.t;
   var c = CHARS[line.who]; el.radImg.src = c.img; el.radName.textContent = c.name; el.radTxt.textContent = line.t; restart(el.radio, 'go');
@@ -4143,8 +4207,10 @@ function updateHud() {
   setText('hp', el.hpTxt, hp + ' / ' + G.maxHp); el.hpFill.style.width = (hp / G.maxHp * 100) + '%';
   var low = hp < G.maxHp * 0.3;
   el.blHp.classList.toggle('low', low); setRegenHud(G.regenOn);
-  if (Hc.hudlow !== low) { Hc.hudlow = low; $('hud').classList.toggle('low', low); }
-  setText('warn', el.hpWarn, low ? 'Contratación inminente' : '');
+  /* La vida baja se avisa solo con la barra (roja y pulsando por debajo del 30 %) */
+  /* Mira: se abre con el retroceso del disparo y vuelve al cerrarse */
+  var spread = Math.round(G.recoil * 6);
+  if (Hc.spread !== spread) { Hc.spread = spread; el.cross.style.setProperty('--k', String(spread)); }
   var w = WEAPONS[G.wcur], melee = w.type === 'melee', bao = G.wcur === 'bao', res = G.pool | 0;
   /* Cargador / reserva (p. ej. 20 / 60). Los puños no tienen munición y Bao muestra el bambú que le queda */
   setText('ammo', el.ammoNow, melee ? '—' : (G.reload > 0 ? '--' : String(G.ammoMap[G.wcur] | 0)));
@@ -4872,7 +4938,7 @@ function applyPickup(p, byAlly) {
   else if (p.kind === 'cafe') { G.rapid = 8; toast(who + 'CAFÉ · DISPARO RÁPIDO'); }
   else if (p.kind === 'bambu') { G.bambu = Math.min(5, (G.bambu || 0) + 1); toast(who + 'BAMBÚ · ALIMENTO DE BAO'); }
   else if (p.kind === 'chatgpt') { G.rapid = 10; toast(who + 'CHAT IA · CATALIZADOR · DISPARO RÁPIDO'); }
-  else if (MUN_INFO[p.kind]) { var got = giveAmmo(); toast(who + (got ? 'MUNICIÓN +' + AMMO_PICK + ' BALAS' : 'BALAS LLENAS · TOPE ' + AMMO_CAP)); }
+  else if (MUN_INFO[p.kind]) { var got = giveAmmo(); toast(who + (got ? 'MUNICIÓN +' + AMMO_PICK + ' BALAS' : 'BALAS LLENAS · TOPE ' + AMMO_CAP), true); }
   else { G.shield = 6; toast(who + 'SUBSIDIO · INVULNERABLE'); }
   if (byAlly) setEmote('+', '#2f9e5a', 1.2);
 }
@@ -4896,20 +4962,20 @@ function startReload() {
   if (WEAPONS[G.wcur].type === 'melee') return;
   if (G.wcur === 'bao') {
     if (G.ammoMap.bao >= magSize('bao')) return;
-    if (G.bambu <= 0) { toast('BAO TIENE HAMBRE · RECOGE BAMBÚ'); sfx.empty(); return; }
-    G.bambu--; G.ammoMap.bao = magSize('bao'); G.recoil = 0; sfx.pickup(); toast('BAO SE ALIMENTA · -1 BAMBÚ'); return;
+    if (G.bambu <= 0) { toast('BAO TIENE HAMBRE · RECOGE BAMBÚ', true); sfx.empty(); return; }
+    G.bambu--; G.ammoMap.bao = magSize('bao'); G.recoil = 0; sfx.pickup(); toast('BAO SE ALIMENTA · -1 BAMBÚ', true); return;
   }
   if (G.reload > 0 || G.ammoMap[G.wcur] >= magSize(G.wcur)) return;
   /* Sin reserva, R avisa y no hace nada */
-  if (!(G.pool > 0)) { toast('SIN RESERVA · NO QUEDAN BALAS'); sfx.empty(); return; }
+  if (!(G.pool > 0)) { toast('SIN RESERVA · NO QUEDAN BALAS', true); sfx.empty(); return; }
   G.reloadT = reloadTime(); G.reload = G.reloadT; sfx.reload();
 }
 /* Disparar con el cargador vacío: clic seco. Recarga si hay reserva; si no, avisa */
 function emptyClick() {
   sfx.empty(); G.fireCd = 0.4;
   if (G.wcur === 'bao') { startReload(); return; }
-  if (G.pool > 0) { toast('CARGADOR VACÍO · RECARGANDO'); startReload(); return; }
-  toast('CARGADOR VACÍO · SIN RESERVA');
+  if (G.pool > 0) { toast('CARGADOR VACÍO · RECARGANDO', true); startReload(); return; }
+  toast('CARGADOR VACÍO · SIN RESERVA', true);
 }
 /* Aspecto de cada arma. s = forma (box, disc, stick, cone, ring, cube, sphere), c = color de sus proyectiles o astillas,
    t = color del trazo (disparo directo), z = tamaño. Así cada arma se distingue en el aire, en el suelo y al disparar. */
@@ -6430,7 +6496,12 @@ function netHud() {
 
 /* ---------------- Flujo de partida ---------------- */
 var screens = ['ovIntro', 'ovMain', 'ovAch', 'ovChars', 'ovStart', 'ovNet', 'ovBoard', 'ovPause', 'ovOver', 'ovWin', 'ovDlg', 'ovShop', 'ovBranch', 'ovShape', 'ovLoad', 'ovPvp'];
-function showOnly(id) { screens.forEach(function (s) { $(s).hidden = s !== id; }); }
+/* Un solo bloque de ajustes (sensibilidad, suavizado, invertir, FOV) que se reutiliza: se mueve al menú o a la pausa */
+function showOnly(id) {
+  screens.forEach(function (s) { $(s).hidden = s !== id; });
+  var box = $('ajustes'), dest = id === 'ovPause' ? $('slotPause') : id === 'ovStart' ? $('slotStart') : null;
+  if (dest && box.parentNode !== dest) dest.appendChild(box);
+}
 function plainLock() {
   try { var p = canvas.requestPointerLock(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
 }
@@ -7841,12 +7912,10 @@ function onLockError() {
 }
 document.addEventListener('pointerlockerror', function () { if (!rawPending) onLockError(); });
 function syncCtrl() {
-  ['A', 'B'].forEach(function (n) {
-    $('sens' + n).value = CTRL.sens; $('sens' + n + 'v').textContent = CTRL.sens;
-    $('sm' + n).value = CTRL.smooth; $('sm' + n + 'v').textContent = CTRL.smooth;
-    $('inv' + n).checked = CTRL.invY;
-    $('fov' + n).value = CTRL.fov; $('fov' + n + 'v').textContent = CTRL.fov;
-  });
+  $('sensA').value = CTRL.sens; $('sensAv').textContent = CTRL.sens;
+  $('smA').value = CTRL.smooth; $('smAv').textContent = CTRL.smooth;
+  $('invA').checked = CTRL.invY;
+  $('fovA').value = CTRL.fov; $('fovAv').textContent = CTRL.fov;
   camera.fov = CTRL.fov; camera.updateProjectionMatrix();
   try {
     localStorage.setItem('nini-sens2', String(CTRL.sens)); localStorage.setItem('nini-smooth', String(CTRL.smooth));
@@ -7854,12 +7923,10 @@ function syncCtrl() {
   } catch (e) {}
 }
 function setSens(v) { CTRL.sens = clamp(v | 0, 1, 100); syncCtrl(); }
-['A', 'B'].forEach(function (n) {
-  $('sens' + n).addEventListener('input', function (e) { setSens(parseInt(e.target.value, 10)); });
-  $('sm' + n).addEventListener('input', function (e) { CTRL.smooth = clamp(parseInt(e.target.value, 10) | 0, 0, 10); syncCtrl(); });
-  $('inv' + n).addEventListener('change', function (e) { CTRL.invY = e.target.checked; syncCtrl(); });
-  $('fov' + n).addEventListener('input', function (e) { CTRL.fov = clamp(parseInt(e.target.value, 10) | 0, 55, 100); syncCtrl(); });
-});
+$('sensA').addEventListener('input', function (e) { setSens(parseInt(e.target.value, 10)); });
+$('smA').addEventListener('input', function (e) { CTRL.smooth = clamp(parseInt(e.target.value, 10) | 0, 0, 10); syncCtrl(); });
+$('invA').addEventListener('change', function (e) { CTRL.invY = e.target.checked; syncCtrl(); });
+$('fovA').addEventListener('input', function (e) { CTRL.fov = clamp(parseInt(e.target.value, 10) | 0, 55, 100); syncCtrl(); });
 $('btnStory').addEventListener('click', function () { if (nameOk()) startStory(false); });
 $('btnBranchHard').addEventListener('click', function () { pickBranch('hard'); });
 $('btnShape').addEventListener('click', function () { buildShapeUI(); showOnly('ovShape'); });
