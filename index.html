@@ -2349,13 +2349,127 @@ function addDesk(x, z, rot) {
         - Las animaciones usan M.g.userData: head (cabeza que cabecea), bit (broca o hélice que gira, en el origen del grupo que lo contiene).
      Así una arma nueva es solo datos + una función; no hace falta tocar buildGun. */
 var GUN_MODELS = {};
+/* ---- Materiales de armas: texturas de acero, carbono, goma, placas y madera (con respaldo dibujado) ---- */
+var GUNTEX = {}, GUN_TILE = { steel: 0.30, carbon: 0.11, grip: 0.1, panel: 0.34, wood: 0.30 }, GUN_BRIGHT = { steel: 1.45, carbon: 1.5, grip: 1.45, panel: 1.2, wood: 1.1 };
+function gunTexture(kind) {
+  if (GUNTEX[kind]) return GUNTEX[kind];
+  var c = mkCanvas(64, 64), x = c.getContext('2d'), i;
+  x.fillStyle = '#b4b4b4'; x.fillRect(0, 0, 64, 64);
+  for (i = 0; i < 160; i++) { var v = 150 + ((i * 53) % 70); x.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; x.fillRect((i * 37) % 64, (i * 19) % 64, kind === 'steel' ? 14 : 3, 1.5); }
+  var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; GUNTEX[kind] = t;
+  var im = new Image(); im.onload = function () { t.image = im; t.needsUpdate = true; };
+  im.src = kind === 'wood' ? 'texturas/wood.jpg' : 'texturas/arma_' + kind + '.jpg';
+  return t;
+}
+/* Qué material lleva una pieza según su color y su tamaño */
+function gunKind(color, maxDim) {
+  var c = new THREE.Color(color), h = {}; c.getHSL(h);
+  if (h.l > 0.88 && h.s < 0.12) return maxDim >= 0.1 ? 'panel' : null;
+  if (h.s < 0.2) return h.l < 0.4 ? 'carbon' : 'steel';
+  if (h.h > 0.03 && h.h < 0.14 && h.l < 0.6) return 'wood';
+  return maxDim >= 0.1 ? 'panel' : null;
+}
+/* Ajusta las UV para que la textura mida lo mismo en todas las piezas, sea cual sea su tamaño */
+function gunUV(geo, tile) {
+  if (geo.userData.gunUV || !geo.attributes.uv || !geo.parameters) return;
+  var uv = geo.attributes.uv, pr = geo.parameters, i, f;
+  if (geo.type === 'BoxGeometry') {
+    var dims = [[pr.depth, pr.height], [pr.depth, pr.height], [pr.width, pr.depth], [pr.width, pr.depth], [pr.width, pr.height], [pr.width, pr.height]];
+    for (f = 0; f < 6; f++) for (i = 0; i < 4; i++) { var k = f * 4 + i; uv.setXY(k, uv.getX(k) * dims[f][0] / tile, uv.getY(k) * dims[f][1] / tile); }
+  } else if (geo.type === 'CylinderGeometry') {
+    var circ = 6.2832 * Math.max(pr.radiusTop, pr.radiusBottom);
+    for (i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * circ / tile, uv.getY(i) * pr.height / tile);
+  } else return;
+  uv.needsUpdate = true; geo.userData.gunUV = true;
+}
+function gunSkin(mat, geo, color) {
+  var pr = geo.parameters || {};
+  if (geo.type !== 'BoxGeometry' && geo.type !== 'CylinderGeometry') return null;
+  var md = Math.max(pr.width || 0, pr.height || 0, pr.depth || 0, (pr.radiusTop || 0) * 2);
+  var kind = gunKind(color, md); if (!kind) return null;
+  gunUV(geo, GUN_TILE[kind]);
+  var b = GUN_BRIGHT[kind], hard = kind === 'steel' || kind === 'carbon' || kind === 'panel';
+  var pm = new THREE.MeshPhongMaterial({ color: new THREE.Color(Math.min(1, mat.color.r * b), Math.min(1, mat.color.g * b), Math.min(1, mat.color.b * b)), map: gunTexture(kind), shininess: hard ? 70 : 24, specular: hard ? 0x8d97a1 : 0x2a2a2a });
+  return pm;
+}
+/* Detalles 3D que se adaptan a la forma del arma: raya el casco con rayos y pega piezas sobre la superficie real */
+var GUN_NOKIT = { granada: 1, pegatinas: 1, punos: 1, katana: 1, tirachinas: 1 };
+function gunDetails(M, kind) {
+  var g = M.g, W = WEAPONS[kind];
+  if (!W || W.type === 'melee' || GUN_NOKIT[kind]) return;
+  g.updateMatrixWorld(true);
+  var box = new THREE.Box3().setFromObject(g), sz = new THREE.Vector3(); box.getSize(sz);
+  if (sz.z < 0.28) return;
+  var cx = (box.min.x + box.max.x) / 2, meshes = [], rs = RARITY_STATS[W.rarity || 'comun'], ri = RARITY_ORDER.indexOf(W.rarity || 'comun');
+  g.traverse(function (o) { if (o.isMesh && o.material && (o.material.isMeshLambertMaterial || o.material.isMeshPhongMaterial) && !o.material.transparent) meshes.push(o); });
+  var ray = new THREE.Raycaster(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), nm = new THREE.Matrix3();
+  function cast(ox, oy, oz, dx, dy, dz) {
+    v1.set(ox, oy, oz); v2.set(dx, dy, dz); ray.set(v1, v2);
+    var h = ray.intersectObjects(meshes, false)[0]; if (!h || !h.face) return null;
+    nm.getNormalMatrix(h.object.matrixWorld); var n = h.face.normal.clone().applyMatrix3(nm).normalize();
+    return { p: h.point, n: n };
+  }
+  var nw = Math.max(0.014, Math.min(0.04, Math.min(sz.x, sz.y) * 0.22)), top = [], i, h;
+  /* Carril superior: muescas oscuras sobre lo que haya arriba; cada tercera lleva el color de la rareza */
+  var steps = Math.min(10, Math.max(5, Math.round(sz.z / 0.07)));
+  for (i = 0; i < steps; i++) {
+    var z = box.min.z + sz.z * (0.12 + 0.76 * i / (steps - 1));
+    h = cast(cx, box.max.y + 1, z, 0, -1, 0);
+    if (h && h.n.y > 0.85) top.push({ x: h.p.x, y: h.p.y, z: z });
+  }
+  top.forEach(function (t, j) {
+    var lit = ri > 0 && j % 3 === 1;
+    var n = M.part(M.B(nw, 0.009, 0.016), lit ? rs.hex : (j % 2 ? 0x2a2f33 : 0x454c52), t.x, t.y + 0.0045, t.z);
+    if (lit) n.material.emissive.setHex(rs.hex);
+  });
+  /* Mira: punto delantero y muesca trasera sobre la parte más alta */
+  if (top.length >= 4) {
+    var f0 = top[0], f1 = top[top.length - 1];
+    M.part(M.B(0.012, 0.03, 0.012), 0x1b1f22, f1.x, f1.y + 0.021, f1.z);
+    M.part(M.B(nw * 1.2, 0.02, 0.01), 0x1b1f22, f0.x, f0.y + 0.016, f0.z);
+  }
+  /* Tornillos: a ambos lados, en una rejilla de 3 × 2 sobre la superficie real */
+  var cnt = 0;
+  [1, -1].forEach(function (sd) {
+    for (var a = 0; a < 3; a++) for (var b = 0; b < 2; b++) {
+      var zz = box.min.z + sz.z * (0.25 + 0.25 * a), yy = box.min.y + sz.y * (0.35 + 0.3 * b);
+      var hit = cast(sd > 0 ? box.max.x + 1 : box.min.x - 1, yy, zz, -sd, 0, 0);
+      if (!hit || Math.abs(hit.n.x) < 0.85 || cnt > 14) continue;
+      var sc = M.part(M.C(0.0055, 0.0055, 0.005, 8), 0x4d555d, hit.p.x + sd * 0.0025, hit.p.y, hit.p.z); sc.rotation.z = Math.PI / 2; cnt++;
+    }
+  });
+  /* Boca del cañón: anillo apagallamas y aro de color, ajustados al grosor real del cañón */
+  var mzp = new THREE.Vector3(); M.mz.getWorldPosition(mzp);
+  var bt = cast(mzp.x, mzp.y + 1, mzp.z + 0.01, 0, -1, 0);
+  if (bt && bt.n.y > 0.8) {
+    var br = Math.max(0.012, Math.min(0.06, bt.p.y - mzp.y)) * 1.22;
+    var ring = M.part(M.C(br, br, 0.04, 14), 0x30363b, mzp.x, mzp.y, mzp.z + 0.006); ring.rotation.x = Math.PI / 2;
+    var ring2 = M.part(M.C(br * 1.08, br * 1.08, 0.008, 14), ri > 0 ? rs.hex : 0xaeb6bd, mzp.x, mzp.y, mzp.z + 0.018); ring2.rotation.x = Math.PI / 2;
+    if (ri > 0) ring2.material.emissive.setHex(rs.hex);
+    for (i = 0; i < 3; i++) { M.part(M.B(br * 0.5, 0.005, 0.008), 0x0b0d0f, mzp.x, mzp.y + br * 1.02, mzp.z - 0.004 + i * 0.012); }
+  }
+  /* Rejillas y juntas en el costado: marcas oscuras sobre la superficie real */
+  [1, -1].forEach(function (sd) {
+    var sh = cast(sd > 0 ? box.max.x + 1 : box.min.x - 1, box.min.y + sz.y * 0.62, box.min.z + sz.z * 0.5, -sd, 0, 0);
+    if (!sh || Math.abs(sh.n.x) < 0.85) return;
+    for (var q = 0; q < 4; q++) M.part(M.B(0.004, 0.02, 0.008), 0x14181b, sh.p.x + sd * 0.002, sh.p.y, sh.p.z - 0.04 + q * 0.026);
+    M.part(M.B(0.003, 0.004, Math.min(0.34, sz.z * 0.42)), 0x14181b, sh.p.x + sd * 0.002, sh.p.y - 0.035, sh.p.z);
+  });
+  /* Banda de color en el costado: sube el nivel de rareza visible sin tocar el modelo */
+  if (ri > 0) {
+    var hs = cast(box.max.x + 1, box.min.y + sz.y * 0.5, box.min.z + sz.z * 0.5, -1, 0, 0);
+    if (hs && Math.abs(hs.n.x) > 0.85) {
+      var st = M.part(M.B(0.006, 0.012, Math.min(0.3, sz.z * 0.38)), rs.hex, hs.p.x + 0.003, hs.p.y, hs.p.z); st.material.emissive.setHex(rs.hex);
+    }
+  }
+}
 function buildGun(kind) {
   var g = new THREE.Group(), mz = new THREE.Object3D(), order = 1000;
   var M = { g: g, mz: mz };
   /* Pieza opaca (Lambert): recibe la emisión y el casco de rareza */
   M.part = function (geo, color, x, y, z, parent, opacity) {
     var mat = new THREE.MeshLambertMaterial({ color: color });
-    if (opacity) { mat.transparent = true; mat.opacity = opacity; }
+    if (opacity) { mat.transparent = true; mat.opacity = opacity; } else mat = gunSkin(mat, geo, color) || mat;
     var m = new THREE.Mesh(geo, mat); m.renderOrder = order++; m.position.set(x, y, z); (parent || g).add(m); return m;
   };
   /* Acento luminoso (LED, ojos brillantes, tanque): no le afecta la sombra */
@@ -2375,6 +2489,7 @@ function buildGun(kind) {
   M.muzzle = function (parent, x, y, z) { parent.add(mz); mz.position.set(x, y, z); };
   M.base = [0.27, -0.25, -0.58];
   (GUN_MODELS[kind] || GUN_MODELS._fallback)(M);
+  gunDetails(M, kind);
   g.userData.muzzle = mz; g.userData.base = M.base;
   g.userData.kick = (WEAPONS[kind].kick || 1) * rarityOf(kind).kick;
   addGunFx(g, kind);
@@ -3025,7 +3140,7 @@ function addGunFx(g, kind) {
   /* El borde de rareza va con prueba de profundidad: así el arma se ve sólida y solo se dibuja su contorno */
   if (ri > 0) fx.shellMat = new THREE.MeshBasicMaterial({ color: rs.hex, side: THREE.BackSide });
   meshes.forEach(function (m) {
-    if (m.material.isMeshLambertMaterial) {
+    if (m.material.isMeshLambertMaterial || m.material.isMeshPhongMaterial) {
       fx.body.push(m.material);
       if (fx.shellMat) { var sh = new THREE.Mesh(m.geometry, fx.shellMat); sh.renderOrder = 990; m.add(sh); fx.shells.push(sh); }
     } else if (m.material.isMeshBasicMaterial) {
