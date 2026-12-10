@@ -8333,8 +8333,94 @@ function pvAgain() {
 }
 
 /* ---------------- Nuketown: dos casas enfrentadas y una calle residencial ---------------- */
+/* Texturas del mapa dibujadas con canvas, en tonos claros: se multiplican por el color de cada pieza.
+   Cada tipo tiene un tamaño de baldosa en metros, y las UV se escalan al tamaño real de la pieza para que no se estiren. */
+var NK_TILE = { siding: 2, brick: 2, wood: 1.6, roof: 1.6, grass: 3, asphalt: 4, walk: 2, metal: 2, bark: 1, glass: 1.2 };
+var NK_TEXKIND = {}, NK_TEXC = {};
+function nkTexture(kind) {
+  if (NK_TEXC[kind]) return NK_TEXC[kind];
+  var S = 256, c = mkCanvas(S, S), x = c.getContext('2d'), r = srnd(kind.length * 977 + kind.charCodeAt(0) * 31), i, k, y;
+  function sh(v, a) { var n = Math.max(0, Math.min(255, Math.round(v))); return a == null ? 'rgb(' + n + ',' + n + ',' + n + ')' : 'rgba(' + n + ',' + n + ',' + n + ',' + a + ')'; }
+  x.fillStyle = sh(235); x.fillRect(0, 0, S, S);
+  if (kind === 'siding') {
+    for (i = 0; i < 8; i++) {
+      y = i * 32; x.fillStyle = sh(226 + r() * 26); x.fillRect(0, y, S, 32);
+      x.fillStyle = sh(255); x.fillRect(0, y, S, 2); x.fillStyle = sh(150); x.fillRect(0, y + 29, S, 3);
+      for (k = 0; k < 14; k++) { x.fillStyle = 'rgba(0,0,0,' + (0.03 + r() * 0.05) + ')'; x.fillRect(r() * S, y + 4 + r() * 22, 20 + r() * 70, 1); }
+    }
+  } else if (kind === 'brick') {
+    x.fillStyle = sh(178); x.fillRect(0, 0, S, S);
+    for (i = 0; i < 16; i++) for (k = -1; k < 4; k++) {
+      var bx = k * 64 + (i % 2 ? 32 : 0);
+      x.fillStyle = sh(198 + r() * 52); x.fillRect(bx + 1, i * 16 + 1, 62, 14);
+      x.fillStyle = 'rgba(0,0,0,0.07)'; x.fillRect(bx + 1, i * 16 + 12, 62, 3);
+    }
+  } else if (kind === 'wood') {
+    for (i = 0; i < 8; i++) {
+      var wx = i * 32; x.fillStyle = sh(210 + r() * 40); x.fillRect(wx, 0, 32, S);
+      for (k = 0; k < 18; k++) { x.fillStyle = 'rgba(0,0,0,' + (0.05 + r() * 0.08) + ')'; x.fillRect(wx + 2 + r() * 28, r() * S, 1, 20 + r() * 90); }
+      if (r() < 0.5) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.beginPath(); x.ellipse(wx + 16, 30 + r() * 190, 5, 8, 0, 0, 6.3); x.fill(); }
+      x.fillStyle = sh(110); x.fillRect(wx, 0, 2, S);
+    }
+  } else if (kind === 'roof') {
+    for (i = 0; i < 8; i++) for (k = -1; k < 5; k++) {
+      var tx = k * 64 + (i % 2 ? 32 : 0), ty = i * 32;
+      x.fillStyle = sh(196 + r() * 54); x.fillRect(tx + 1, ty, 62, 31);
+      x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(tx + 1, ty + 27, 62, 4);
+      x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(tx + 1, ty, 62, 3);
+    }
+  } else if (kind === 'grass') {
+    x.fillStyle = sh(222); x.fillRect(0, 0, S, S);
+    for (i = 0; i < 2600; i++) {
+      var gx = r() * S, gy = r() * S, gl = 3 + r() * 6;
+      x.strokeStyle = sh(r() < 0.5 ? 170 + r() * 40 : 238 + r() * 17, 0.8); x.lineWidth = 1;
+      x.beginPath(); x.moveTo(gx, gy); x.lineTo(gx + (r() - 0.5) * 3, gy - gl); x.stroke();
+    }
+  } else if (kind === 'asphalt') {
+    x.fillStyle = sh(205); x.fillRect(0, 0, S, S);
+    for (i = 0; i < 4200; i++) { x.fillStyle = sh(120 + r() * 135, 0.7); x.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2); }
+    for (k = 0; k < 3; k++) {
+      x.strokeStyle = sh(110, 0.7); x.lineWidth = 1; x.beginPath(); var cx0 = r() * S, cy0 = r() * S; x.moveTo(cx0, cy0);
+      for (i = 0; i < 6; i++) { cx0 += (r() - 0.3) * 30; cy0 += (r() - 0.5) * 24; x.lineTo(cx0, cy0); } x.stroke();
+    }
+  } else if (kind === 'walk') {
+    for (i = 0; i < 2; i++) for (k = 0; k < 2; k++) { x.fillStyle = sh(220 + r() * 30); x.fillRect(k * 128, i * 128, 128, 128); }
+    x.fillStyle = sh(140); x.fillRect(0, 0, S, 3); x.fillRect(0, 126, S, 4); x.fillRect(0, 0, 3, S); x.fillRect(126, 0, 4, S);
+    for (i = 0; i < 1500; i++) { x.fillStyle = sh(150 + r() * 105, 0.5); x.fillRect(r() * S, r() * S, 1 + r() * 2, 1); }
+  } else if (kind === 'metal') {
+    for (y = 0; y < S; y += 64) {
+      x.fillStyle = sh(236 + r() * 18); x.fillRect(0, y, S, 64);
+      x.fillStyle = sh(170); x.fillRect(0, y + 62, S, 2); x.fillStyle = sh(255); x.fillRect(0, y, S, 2);
+      for (k = 8; k < S; k += 32) { x.fillStyle = sh(190); x.beginPath(); x.arc(k, y + 6, 2, 0, 6.3); x.fill(); }
+    }
+  } else if (kind === 'bark') {
+    for (i = 0; i < 64; i++) { x.fillStyle = sh(120 + r() * 110, 0.9); var bw = 2 + r() * 6; x.fillRect(r() * S, 0, bw, S); }
+    for (i = 0; i < 60; i++) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(r() * S, r() * S, 1 + r() * 2, 14 + r() * 40); }
+  } else if (kind === 'glass') {
+    var gr = x.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, sh(255)); gr.addColorStop(1, sh(170)); x.fillStyle = gr; x.fillRect(0, 0, S, S);
+    x.fillStyle = 'rgba(255,255,255,0.4)';
+    for (i = 0; i < 3; i++) { x.beginPath(); x.moveTo(40 + i * 70, 0); x.lineTo(70 + i * 70, 0); x.lineTo(10 + i * 70, S); x.lineTo(-20 + i * 70, S); x.closePath(); x.fill(); }
+  }
+  var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return (NK_TEXC[kind] = t);
+}
+function nkUV(geo, kind) {
+  var T = NK_TILE[kind], uv = geo.attributes.uv; if (!uv) return;
+  var q = geo.parameters || {}, i, f, v;
+  if (geo.type === 'BoxGeometry') {
+    var dims = [[q.depth, q.height], [q.depth, q.height], [q.width, q.depth], [q.width, q.depth], [q.width, q.height], [q.width, q.height]];
+    for (f = 0; f < 6; f++) for (v = 0; v < 4; v++) { i = f * 4 + v; uv.setXY(i, uv.getX(i) * dims[f][0] / T, uv.getY(i) * dims[f][1] / T); }
+  } else if (geo.type === 'PlaneGeometry') {
+    for (i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * q.width / T, uv.getY(i) * q.height / T);
+  } else if (geo.type === 'ShapeGeometry') {
+    var pos = geo.attributes.position; for (i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / T, pos.getY(i) / T);
+  }
+  uv.needsUpdate = true;
+}
 function nkMesh(geometry, color, x, y, z) {
-  var m = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: color }));
+  var mat = new THREE.MeshLambertMaterial({ color: color }), kind = NK_TEXKIND[color];
+  if (kind && geometry.attributes.uv) { mat.map = nkTexture(kind); nkUV(geometry, kind); }
+  var m = new THREE.Mesh(geometry, mat);
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; CUR.add(m);
   return m;
 }
@@ -8481,6 +8567,13 @@ function nkSky() {
   CUR.add(sky);
 }
 function buildNuketown() {
+  NK_TEXKIND = {
+    0x92a45c: 'grass', 0x4b4b50: 'asphalt', 0xc4ab98: 'walk', 0xad977e: 'walk', 0xe1c5a3: 'walk', 0x937b6c: 'walk',
+    0xe5d6ac: 'wood', 0xffeac3: 'wood', 0x9b6149: 'wood', 0x593c35: 'wood', 0xb8825d: 'wood', 0xa57247: 'wood', 0xa58773: 'wood',
+    0x523e36: 'roof', 0x75503c: 'bark', 0xaa7258: 'brick', 0xa39179: 'brick', 0xd0b89c: 'siding',
+    0xe7bc80: 'metal', 0x488f91: 'metal', 0xb94c45: 'metal', 0x44666c: 'glass'
+  };
+  CURM.houses.forEach(function (h) { NK_TEXKIND[h.wall] = 'siding'; NK_TEXKIND[h.roof] = 'roof'; NK_TEXKIND[h.trim] = 'wood'; NK_TEXKIND[h.lawn] = 'grass'; });
   nkSky();
   nkGround(0, 0, 82, 82, 0.01, 0x92a45c);
   nkGround(0, 0, 62, 10, 0.025, 0x4b4b50);
