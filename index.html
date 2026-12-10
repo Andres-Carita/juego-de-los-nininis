@@ -8338,7 +8338,7 @@ function pvAgain() {
 var NK_TILE = { siding: 2, brick: 2, wood: 1.6, roof: 1.6, grass: 3, asphalt: 4, walk: 2, metal: 2, bark: 1, glass: 1.2 };
 var NK_TEXKIND = {}, NK_TEXC = {}, NK_MATS = {}, NK_LOADED = {};
 /* Estas texturas traen su propio color: el color de la pieza solo las matiza */
-var NK_NATURAL = { brick: 1, grass: 1, asphalt: 1, walk: 1, bark: 1 };
+var NK_NATURAL = { brick: 1, asphalt: 1, walk: 1, bark: 1 };
 function nkTexture(kind) {
   if (NK_TEXC[kind]) return NK_TEXC[kind];
   var S = 256, c = mkCanvas(S, S), x = c.getContext('2d'), r = srnd(kind.length * 977 + kind.charCodeAt(0) * 31), i, k, y;
