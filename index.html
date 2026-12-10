@@ -5929,7 +5929,7 @@ function wsRoom(code) {
     var ws, me = null, map = {}, hs = {}, ph = [], snap = [], done = false, closed = false;
     try { ws = new WebSocket(NINI_API.replace(/^http/, 'ws') + '/ws/' + encodeURIComponent(code)); } catch (e) { ko(e); return; }
     function rebuild() { snap = Object.keys(map).map(function (k) { return { peer: k, presence: map[k], sameTab: k === me, isMe: k === me }; }); }
-    function fire(left) { rebuild(); var ch = { peers: snap, joined: [], left: left || [], updated: [] }; ph.slice().forEach(function (f) { f(ch); }); }
+    function fire(left) { rebuild(); var ch = { peers: snap, joined: [], left: left || [], updated: [], disconnected: ws.readyState !== 1 }; ph.slice().forEach(function (f) { f(ch); }); }
     var R = {
       emit: function (topic, data) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'emit', topic: topic, data: data })); return Promise.resolve(); },
       on: function (topic, fn) { (hs[topic] = hs[topic] || []).push(fn); return function () { hs[topic] = (hs[topic] || []).filter(function (f) { return f !== fn; }); }; },
@@ -5951,7 +5951,7 @@ function wsRoom(code) {
       else if (m.t === 'msg') { (hs[m.topic] || []).slice().forEach(function (f) { f({ topic: m.topic, data: m.data, peer: m.peer, sameTab: m.peer === me, isMe: m.peer === me }); }); }
     };
     ws.onerror = function () { if (!done) { done = true; ko(new Error('ws')); } };
-    ws.onclose = function () { if (!done) { done = true; ko(new Error('ws')); } else if (!closed) { map = {}; fire([{ peer: '*' }]); } };
+    ws.onclose = function () { if (!done) { done = true; ko(new Error('ws')); } else if (!closed) { map = {}; fire(); } };
     setTimeout(function () { if (!done) { done = true; ko(new Error('timeout')); try { ws.close(); } catch (e) {} } }, 10000);
   });
 }
@@ -5961,7 +5961,10 @@ function netTransport(code) {
   try { viaClaude = window.claude && typeof window.claude.use === 'function' ? Promise.resolve(window.claude.use('room')) : null; } catch (e) { viaClaude = null; }
   var first = viaClaude ? viaClaude.catch(function () { return null; }) : Promise.resolve(null);
   return first.then(function (room) {
-    if (room) return room.join('nini-' + code);
+    if (room) return Promise.resolve().then(function () { return room.join('nini-' + code); }).catch(function (err) {
+      if (/^https?:\/\//.test(NINI_API)) return wsRoom(code);
+      throw err;
+    });
     if (/^https?:\/\//.test(NINI_API)) return wsRoom(code);
     throw new Error('sin_red');
   });
@@ -6731,7 +6734,7 @@ function pause() {
 }
 function resume() {
   if (G.online && NG.menu) { NG.menu = false; showOnly(''); requestLock(); return; }
-  if (G.state !== 'paused') return;
+  if (G.state !== 'paused' || (G.pvp && PV.disconnected)) return;
   showOnly(''); G.state = 'playing'; requestLock();
 }
 function toMenu() {
@@ -7118,7 +7121,7 @@ var PV_SPAWN = { a: [-22, 0], b: [22, 0] };
 var PV_AI_WEAPONS = ['subfusil', 'escopeta', 'tildes', 'pizza', 'bazuca', 'nominas', 'leche', 'megafono', 'microondas', 'powerpoint', 'ballesta', 'silicona', 'cafetera', 'chinchetas', 'tirachinas', 'sellos'];
 var PV = {
   on: false, online: false, host: false, myPeer: null, hostPeer: null, room: null, unsub: [], peers: [], code: '',
-  score: { a: 0, b: 0 }, time: PV_TIME, ents: [], byPeer: {}, me: null,
+  disconnected: false, score: { a: 0, b: 0 }, time: PV_TIME, ents: [], byPeer: {}, me: null,
   sel: { team: 'a', c: 'bilal', w: 'pizza', asp: 1 }, draft: null, next: null, loadMode: 'start', stT: 0
 };
 PV.myKey = 'p:me';
@@ -7198,7 +7201,7 @@ function pvClearEnts() {
 }
 function pvStartMatch(slots) {
   pvClearEnts();
-  PV.on = true; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.next = null; PV.stT = 0;
+  PV.on = true; PV.disconnected = false; PV.score = { a: 0, b: 0 }; PV.time = PV_TIME; PV.next = null; PV.stT = 0;
   loadLoc(PV_MAP, PV_HALF);
   BOXK.forEach(function (k) { if (BOXES[k]) BOXES[k].g.visible = false; }); setPerkVis(false); unbarri();
   G.mode = 'pvp'; G.pvp = true; G.perks = {}; G.pap = {}; G.upg = { dmg: 0, mag: 0, rel: 0, speed: 0, hp: 0, ally: 0 };
@@ -7227,35 +7230,39 @@ function pvHudTags(off) { document.querySelectorAll('#hud .tag').forEach(functio
 function pvLeaveRoom() {
   PV.unsub.forEach(function (u) { try { u(); } catch (e) {} }); PV.unsub = [];
   var r = PV.room; PV.room = null; PV.online = false; PV.host = false; PV.peers = []; PV.hostPeer = null; PV.myPeer = null;
+  PV.disconnected = false; $('btnResume').hidden = false;
   if (r) setTimeout(function () { try { r.leave().catch(function () {}); } catch (e) {} }, 200);
 }
 function pvpEnd(w) {
-  if (G.state !== 'playing') return;
+  if (G.state !== 'playing' && !(PV.online && G.state === 'paused' && !PV.disconnected)) return;
+  if (PV.online && PV.host) pvSend({ t: 'score', a: PV.score.a, b: PV.score.b, w: w });
   G.state = 'win'; mouseDown = false; P.down = true;
   if (document.pointerLockElement) document.exitPointerLock();
   $('pvpResTit').textContent = (w === 'a' || w === 'b') ? (PV.me && w === PV.me.team ? 'GANA TU EQUIPO' : 'GANA EL OTRO EQUIPO') : 'EMPATE';
   $('pvpResSub').textContent = 'Equipo A ' + PV.score.a + ' · Equipo B ' + PV.score.b;
   $('hud').hidden = true; $('pvpBoard').hidden = true; showOnly('ovPvp');
 }
-function pvCheckEnd() {
-  if (PV.score.a >= PV_TARGET) pvpEnd('a');
-  else if (PV.score.b >= PV_TARGET) pvpEnd('b');
+function pvScoreDeath(victim, killer) {
+  if (!pvAuth() || !killer || killer.team === victim.team) return;
+  PV.score[killer.team]++;
+  if (PV.score[killer.team] >= PV_TARGET) pvpEnd(killer.team);
+  else pvSend({ t: 'score', a: PV.score.a, b: PV.score.b });
 }
-/* Baja de cualquier plaza. Las locales (tuya o de la IA, si mandas) se anuncian; las remotas solo cuentan */
+/* La víctima anuncia su baja; el anfitrión publica el marcador acumulado. */
 function pvDeath(e, by, bkey, remote) {
-  if (e.dead) return;
+  if (e.dead || G.state === 'win') return;
   e.dead = true; e.respT = PV_RESPAWN; e.hp = 0;
-  if (by && by !== e.team) PV.score[by]++;
+  var killer = pvFind(bkey);
   if (e.kind === 'me') {
     G.hp = 0; P.down = true; mouseDown = false; canvas.classList.add('dead');
     for (var gk in guns) guns[gk].visible = false;
-    var k = pvFind(bkey); toast('ABATIDO POR ' + String(k ? (k.name || CHARS[k.c].name) : 'UN RIVAL').toUpperCase() + ' · REAPARECES EN ' + PV_RESPAWN + ' S');
+    toast('ABATIDO POR ' + String(killer ? (killer.name || CHARS[killer.c].name) : 'UN RIVAL').toUpperCase() + ' · REAPARECES EN ' + PV_RESPAWN + ' S');
   } else if (by === PV.me.team) {
     toast('BAJA · ' + String(e.name || CHARS[e.c].name).toUpperCase());
   }
   pvPlace(e, e.x, e.z, e.yaw);
-  if (!remote) pvSend({ t: 'd', k: e.key, b: by, kk: bkey });
-  pvCheckEnd();
+  if (!remote) pvSend({ t: 'd', k: e.key, kk: bkey });
+  pvScoreDeath(e, killer);
 }
 function pvHurtMe(d, bt, bkey) {
   if (!PV.on || !PV.me || PV.me.dead || P.down || !(d > 0)) return;
@@ -7270,13 +7277,17 @@ function pvAIHurt(e, d, bt, bkey) {
   if (e.hp <= 0) pvDeath(e, bt, bkey, false);
 }
 function pvFlashHit() { el.cross.classList.add('hit'); setTimeout(function () { el.cross.classList.remove('hit'); }, 90); sfx.hit(); }
-/* Impacto de tu disparo (o de un golpe): al jugador remoto se lo mandas a él; a la IA se lo das al anfitrión */
-function pvHitEnt(e, d, bt, bkey) {
-  if (!e || e.dead || e.kind === 'me') return;
+/* El anfitrión tramita las solicitudes de impacto de los jugadores de la partida. */
+function pvApplyHit(victim, damage, attacker) {
+  if (victim.kind === 'me') pvHurtMe(damage, attacker.team, attacker.key);
+  else if (victim.kind === 'ai') pvAIHurt(victim, damage, attacker.team, attacker.key);
+  else pvSend({ t: 'h', to: victim.peer, d: damage, bk: attacker.key });
+}
+function pvHitEnt(e, d) {
+  if (!e || e.dead || e.kind === 'me' || e.team === PV.me.team) return;
   pvFlashHit();
-  if (e.kind === 'net') { pvSend({ t: 'h', to: e.peer, d: d, bt: bt, bk: bkey }); return; }
-  if (pvAuth()) pvAIHurt(e, d, bt, bkey);
-  else pvSend({ t: 'h', ai: e.key, d: d, bt: bt, bk: bkey });
+  if (pvAuth()) pvApplyHit(e, d, PV.me);
+  else pvSend({ t: 'hit', k: e.key, d: d });
 }
 function pvTracer(a, b, wk) { shotVisual(a, b, wk); }
 /* Disparo visible para todos: tu trazo y el de la IA (la manda el anfitrión) */
@@ -7293,7 +7304,7 @@ function pvSee(ax, az, bx, bz) {
 /* IA (la lleva quien manda: tú si juegas solo, o el anfitrión): busca al enemigo más cercano, se acerca, se cubre y dispara */
 function pvAITick(dt) {
   PV.ents.forEach(function (e) {
-    if (e.kind !== 'ai') return;
+    if (e.kind !== 'ai' || G.state !== 'playing') return;
     if (e.dead) { e.respT -= dt; if (e.respT <= 0) pvSpawnEnt(e); return; }
     var best = null, bd = 1e9;
     PV.ents.forEach(function (t) {
@@ -7317,9 +7328,7 @@ function pvAITick(dt) {
       var end = new THREE.Vector3(best.x, 1.2, best.z);
       pvShotFx(mzPos, end, e.w);
       if (Math.random() < (bd < 12 ? 0.7 : 0.45)) {
-        if (best.kind === 'me') pvHurtMe(PV_AI_DMG, e.team, e.key);
-        else if (best.kind === 'net') pvSend({ t: 'h', to: best.peer, d: PV_AI_DMG, bt: e.team, bk: e.key });
-        else pvAIHurt(best, PV_AI_DMG, e.team, e.key);
+        pvApplyHit(best, PV_AI_DMG, e);
       }
     }
   });
@@ -7339,6 +7348,7 @@ function pvpTick(dt) {
   me.x = P.x; me.z = P.z; me.yaw = P.yaw;
   if (me.dead) { me.respT -= dt; if (me.respT <= 0) pvSpawnMe(); }
   pvAITick_wrap(dt);
+  if (G.state !== 'playing') return;
   PV.ents.forEach(function (e) { pvInterp(e, dt); });
   if (PV.online) {
     PV.stT -= dt;
@@ -7346,7 +7356,7 @@ function pvpTick(dt) {
   }
   var t = Math.ceil(Math.max(0, PV.time)), mm = Math.floor(t / 60), ss = t % 60;
   $('pvpBoard').textContent = 'A ' + PV.score.a + '  ·  ' + mm + ':' + (ss < 10 ? '0' : '') + ss + '  ·  ' + PV.score.b + ' B';
-  if (PV.time <= 0) pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
+  if (PV.time <= 0 && pvAuth()) pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
 }
 function pvAITick_wrap(dt) { if (pvAuth()) pvAITick(dt); }
 function pvSendStates() {
@@ -7360,47 +7370,68 @@ function pvSendStates() {
 }
 /* Mensajes de la sala de PVP */
 function pvNetMsg(msg) {
-  if (msg.sameTab) return;
-  var d = msg.data || {}, from = msg.peer;
+  if (msg.sameTab || PV.disconnected || !msg.peer) return;
+  var d = msg.data || {}, from = msg.peer, fromHost = from === PV.hostPeer;
   if (!PV.on) { if (d.t === 'start' && from === PV.hostPeer && Array.isArray(d.slots)) pvStartMatch(d.slots); return; }
-  if (d.t === 's') {
+  if (G.state === 'win') return;
+  if (d.t === 'score') {
+    if (!fromHost || !Number.isInteger(d.a) || !Number.isInteger(d.b) || d.a < 0 || d.b < 0 || d.a > PV_TARGET || d.b > PV_TARGET) return;
+    PV.score = { a: d.a, b: d.b };
+    if (d.w === 'a' || d.w === 'b' || d.w === 'draw') pvpEnd(d.w);
+  } else if (d.t === 's') {
     var e = PV.byPeer[from]; if (!e) return;
     e.tx = +d.x || 0; e.tz = +d.z || 0; e.tyaw = +d.yaw || 0; e.hp = +d.hp || 0; e.ghost = !!d.dead;
     if (!d.dead && e.dead) { e.dead = false; e.hp = PV_HP; }   /* ha reaparecido */
     if (d.c !== e.c || d.w !== e.w || (d.a | 0) !== e.asp) { e.c = String(d.c); e.w = String(d.w); e.asp = (d.a | 0) || 1; if (CHARS[e.c] && WEAPONS[e.w]) pvBuildBody(e); }
   } else if (d.t === 'a') {
-    if (pvAuth() || !Array.isArray(d.l)) return;
+    if (!fromHost || pvAuth() || !Array.isArray(d.l)) return;
     d.l.forEach(function (r) { var e = pvFind(String(r[0])); if (!e || e.kind !== 'ai') return; e.tx = +r[1] || 0; e.tz = +r[2] || 0; e.tyaw = +r[3] || 0; e.hp = +r[4] || 0; e.ghost = !!r[5]; if (!r[5] && e.dead) e.dead = false; });
   } else if (d.t === 'f') {
     if (!Array.isArray(d.o) || !Array.isArray(d.e) || !WEAPONS[d.w]) return;
     pvTracer(new THREE.Vector3(+d.o[0] || 0, +d.o[1] || 0, +d.o[2] || 0), new THREE.Vector3(+d.e[0] || 0, +d.e[1] || 0, +d.e[2] || 0), String(d.w));
+  } else if (d.t === 'hit') {
+    if (!PV.host || !PV.peers.some(function (p) { return p.peer === from; })) return;
+    var attacker = PV.byPeer[from], target = pvFind(String(d.k));
+    if (!attacker || attacker.dead || !target || target.dead || target.team === attacker.team || !Number.isFinite(d.d) || d.d <= 0 || d.d > PV_HIT) return;
+    pvApplyHit(target, d.d, attacker);
   } else if (d.t === 'h') {
-    if (d.to && d.to === PV.myPeer) pvHurtMe(+d.d || 0, String(d.bt), String(d.bk || ''));
-    else if (d.ai && pvAuth()) { var a = pvFind(String(d.ai)); if (a && a.kind === 'ai') pvAIHurt(a, +d.d || 0, String(d.bt), String(d.bk || '')); }
+    if (d.to !== PV.myPeer || (!fromHost && from !== PV.myPeer)) return;
+    var source = pvFind(String(d.bk));
+    if (source && source.team !== PV.me.team && Number.isFinite(d.d) && d.d > 0 && d.d <= PV_HIT) pvHurtMe(d.d, source.team, source.key);
   } else if (d.t === 'd') {
-    var v = pvFind(String(d.k));
-    if (!v || v.kind === 'me' || v.dead) return;
-    pvDeath(v, String(d.b || ''), String(d.kk || ''), true);
+    var v = pvFind(String(d.k)), killer = pvFind(String(d.kk));
+    if (!v || v.dead || (!fromHost && from !== v.peer)) return;
+    pvDeath(v, killer && killer.team, killer && killer.key, true);
   } else if (d.t === 'start') {
     /* Un anfitrión que vuelve a empezar: ya tenemos partida, se ignora */
   }
 }
 /* Sala: presencia de cada jugador (equipo, personaje, arma, aspecto). El anfitrión es el primero en entrar */
 function pvPeers(ch) {
-  var me = null; (ch.peers || []).forEach(function (p) { if (p.sameTab) me = p.peer; });
+  var peers = ch.peers || [], me = null;
+  peers.forEach(function (p) { if (p.sameTab) me = p.peer; });
+  var players = peers.filter(function (p) { return p.presence && p.presence.pv; });
+  if (PV.disconnected) return;
+  if (ch.disconnected || !me || (PV.on && !players.some(function (p) { return p.peer === PV.hostPeer; }))) {
+    if (!PV.on && !ch.disconnected && !PV.myPeer) return;
+    if (!PV.on) { pvLeaveRoom(); pvRenderLobby(); pvMsg('Sin conexión. Vuelve a entrar en la sala.'); return; }
+    if (G.state === 'win') return;
+    PV.disconnected = true;
+    G.state = 'paused'; mouseDown = false; keys = {};
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('btnResume').hidden = true; $('btnPvpLoad').hidden = true;
+    $('pauseInfo').textContent = 'Sin conexión con la sala o el anfitrión. Partida en pausa.';
+    showOnly('ovPause');
+    return;
+  }
   PV.myPeer = me;
-  PV.peers = (ch.peers || []).filter(function (p) { return p.presence && p.presence.pv; });
-  /* Anfitrión: quien entró antes (marca de tiempo de la presencia; a igualdad, el identificador) */
-  var prev = PV.hostPeer;
-  var hp = null, hj = Infinity; PV.peers.forEach(function (p) { var j = +(p.presence.j) || Infinity; if (j < hj || (j === hj && (hp === null || p.peer < hp))) { hj = j; hp = p.peer; } });
-  PV.hostPeer = hp; PV.host = !!me && me === hp;
-  if (me) PV.myKey = 'p:' + me;
-  /* Si se ha ido el anfitrión a mitad de partida, la IA pasa a quien entró después (el siguiente) sin cortar la partida */
-  if (PV.on && prev && prev !== hp && !PV.peers.some(function (p) { return p.peer === prev; })) {
-    if (PV.host) {
-      PV.ents.forEach(function (e) { if (e.kind === 'ai') { e.x = e.tx; e.z = e.tz; e.yaw = e.tyaw; if (e.dead && e.respT <= 0) e.respT = PV_RESPAWN; } });
-      toast('EL ANFITRIÓN SE HA IDO · LLEVAS TÚ LA IA');
-    } else toast('EL ANFITRIÓN SE HA IDO · LA PARTIDA SIGUE');
+  PV.peers = players;
+  /* Durante la partida, solo el anfitrión inicial controla la IA y el marcador. */
+  if (!PV.on) {
+    var hp = null, hj = Infinity;
+    players.forEach(function (p) { var j = +(p.presence.j) || Infinity; if (j < hj || (j === hj && (hp === null || p.peer < hp))) { hj = j; hp = p.peer; } });
+    PV.hostPeer = hp; PV.host = me === hp;
+    PV.myKey = 'p:' + me;
   }
   pvRenderLobby();
 }
@@ -7548,7 +7579,7 @@ function pvpTargets(list) {
   if (!PV.me) return;
   PV.ents.forEach(function (e) { if (e.kind !== 'me' && !e.dead && !e.ghost && e.team !== PV.me.team && e.hit) list.push(e.hit); });
 }
-function pvpHitBot(e) { if (PV.me && e) pvHitEnt(e, PV_HIT, PV.me.team, PV.myKey); }
+function pvpHitBot(e) { if (PV.me && e) pvHitEnt(e, PV_HIT); }
 function pvpPlayerHurt(d, bt, bk) { pvHurtMe(d, bt, bk); }
 function pvpPunch(cx, cz, fx, fz, w) {
   if (!PV.me) return;
@@ -7557,7 +7588,7 @@ function pvpPunch(cx, cz, fx, fz, w) {
     var dx = e.x - cx, dz = e.z - cz, d = Math.hypot(dx, dz);
     if (d - 0.4 > w.range) return;
     if (d > 1e-6 && (dx * fx + dz * fz) / d < w.arc) return;
-    pvHitEnt(e, PV_HIT, PV.me.team, PV.myKey);
+    pvHitEnt(e, PV_HIT);
   });
 }
 /* Armas con proyectil: se resuelven como disparos directos (y se ve su trazo). Los perdigones reparten el daño */
@@ -7571,7 +7602,7 @@ function pvpFireProj(w) {
     dirv.copy(fwd).addScaledVector(xa, rnd(-sp, sp)).addScaledVector(ya, rnd(-sp, sp)).normalize();
     raycaster.set(tmpC, dirv); raycaster.far = w.range || 45;
     var hits = raycaster.intersectObjects(targets, false), end;
-    if (hits.length) { end = hits[0].point.clone(); if (hits[0].object.userData.bot) pvHitEnt(hits[0].object.userData.bot, per, PV.me.team, PV.myKey); }
+    if (hits.length) { end = hits[0].point.clone(); if (hits[0].object.userData.bot) pvHitEnt(hits[0].object.userData.bot, per); }
     else { raycaster.ray.at(raycaster.far, tmpD); end = tmpD.clone(); }
     pvShotFx(from, end, G.wcur);
   }
