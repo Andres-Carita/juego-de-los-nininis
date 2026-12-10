@@ -145,7 +145,11 @@
 .pvName { white-space: nowrap; font: clamp(22px, 4vh, 32px) var(--disp); letter-spacing: .04em; line-height: 1; }
 .pvRar { font: 15px var(--disp); letter-spacing: .1em; padding: 1px 8px 2px; border: 2px solid currentColor; background: var(--ink); }
 .pvDesc { font: 13px/1.3 var(--body); margin: 0; opacity: .85; max-width: none; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-#pvWeapon { font: 15px var(--body); padding: 4px; width: 100%; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+#pvWeapon, #pvSecond, #pvMelee { font: 15px var(--body); padding: 4px; width: 100%; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+.pvSlots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin-bottom: 8px; }
+.pvSlots select { width: 100%; min-width: 0; }
+.pvSlots label { display: block; font: 700 11px var(--body); letter-spacing: .08em; }
+.pvSlots select { margin-top: 2px; }
 .pvAsp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pvAsp button { --pc: #6f8a85; display: flex; align-items: center; justify-content: center; gap: 8px; font: 14px var(--disp); letter-spacing: .08em; padding: 0 8px 0 0; height: clamp(38px, 7vh, 52px); border: 3px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; overflow: hidden; transition: transform .12s; }
 .pvAsp button b { font: 30px var(--disp); font-weight: 400; align-self: stretch; display: flex; align-items: center; justify-content: center; width: 42px; background: var(--pc); color: #fff; text-shadow: 2px 2px 0 rgba(0,0,0,.35); }
@@ -1019,7 +1023,7 @@ body {
           <canvas id="pvPrev"></canvas>
           <div class="pvGunTop"><div class="pvName" id="pvGunName"></div><div class="pvRar" id="pvGunRar"></div></div>
           <p class="pvDesc" id="pvGunDesc"></p>
-          <select id="pvWeapon" aria-label="Arma"></select>
+          <div class="pvSlots"><label>PRINCIPAL<select id="pvWeapon" aria-label="Arma principal"></select></label><label>SECUNDARIA<select id="pvSecond" aria-label="Arma secundaria"></select></label><label>CUERPO A CUERPO<select id="pvMelee" aria-label="Cuerpo a cuerpo"></select></label></div>
           <div class="pvAsp" id="pvAsp"><button type="button" data-a="1"><b>1</b>FASE</button><button type="button" data-a="2"><b>2</b>FASE</button><button type="button" data-a="3"><b>3</b>FASE</button></div>
         </div>
       </div>
@@ -7624,7 +7628,7 @@ var PV_AI_WEAPONS = ['subfusil', 'escopeta', 'tildes', 'pizza', 'bazuca', 'nomin
 var PV = {
   on: false, online: false, host: false, myPeer: null, hostPeer: null, room: null, unsub: [], peers: [], code: '',
   disconnected: false, score: { a: 0, b: 0 }, time: PV_TIME, ents: [], byPeer: {}, me: null,
-  sel: { team: 'a', c: 'bilal', w: 'pizza', asp: 1 }, draft: null, next: null, loadMode: 'start', stT: 0
+  sel: { team: 'a', c: 'bilal', w: 'pizza', s: 'grapadora', m: 'punos', asp: 1 }, draft: null, next: null, loadMode: 'start', stT: 0
 };
 PV.myKey = 'p:me';
 function pvAuth() { return !PV.online || PV.host; }
@@ -7649,12 +7653,35 @@ function pvPlace(e, x, z, yaw) {
   e.g.position.set(x, 0, z); e.g.rotation.y = yaw;
   e.g.visible = e.kind !== 'me' && !e.dead && !e.ghost;
 }
+/* Prepara el avatar para combatir: las piernas pivotan en la cadera (se balancean al andar) y los brazos apuntan al frente.
+   Los hijos de av.body están en este orden: pierna, zapato, pierna, zapato, torso, cinturón, brazo, mano, brazo, mano. */
+function pvRigAvatar(av) {
+  var kids = av.body.children.slice(), legs = [], arms = [];
+  [[0, 1, -0.13], [2, 3, 0.13]].forEach(function (d) {
+    var piv = new THREE.Group(); piv.position.set(d[2], 0.3, 0); av.body.add(piv);
+    var leg = kids[d[0]], shoe = kids[d[1]];
+    leg.position.set(0, -0.15, 0); piv.add(leg);
+    shoe.position.set(0, -0.27, 0.05); piv.add(shoe);
+    legs.push(piv);
+  });
+  [[6, 7, -1], [8, 9, 1]].forEach(function (d) {
+    var piv = new THREE.Group(); piv.position.set(d[2] * 0.34, 0.62, 0); av.body.add(piv);
+    var arm = kids[d[0]], hand = kids[d[1]];
+    arm.rotation.set(0, 0, 0); arm.position.set(0, -0.17, 0); piv.add(arm);
+    hand.position.set(0, -0.36, 0); piv.add(hand);
+    piv.rotation.order = 'YXZ';
+    piv.rotation.x = -1.25; piv.rotation.y = d[2] * 0.5;   /* apuntan al frente; el de apoyo se cierra hacia el arma */
+    arms.push(piv);
+  });
+  av.legs = legs; av.arms = arms;
+}
 /* Cuerpo del personaje: avatar chibi, arma en la mano (con el aspecto elegido) y caja de impacto invisible */
 function pvBuildBody(e) {
   while (e.g.children.length) e.g.remove(e.g.children[0]);
-  var av = makeAvatar(e.c); e.g.add(av.root); e.av = av;
+  var av = makeAvatar(e.c); pvRigAvatar(av); av.root.rotation.y = Math.PI; av.root.scale.setScalar(1.3); e.g.add(av.root); e.av = av;
+  e.phase = 0; e.spd = 0; e.vy = e.yaw; e.lx = e.x; e.lz = e.z;
   var gun = buildGun(e.w); gun.userData.lv = e.asp; applyGunLook(gun);
-  gun.position.set(0.3, 0.85, -0.25); gun.scale.setScalar(0.85); e.g.add(gun); e.gun = gun;
+  gun.visible = true; gun.position.set(0.42, 0.82, -0.2); gun.scale.setScalar(0.85); e.g.add(gun); e.gun = gun;
   var hb = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.9, 8), new THREE.MeshBasicMaterial({ visible: false }));
   hb.position.y = 1.0; hb.userData.bot = e; e.g.add(hb); e.hit = hb;
   var lc = mkCanvas(256, 56), lx = lc.getContext('2d'), tc = e.team === 'a' ? '#4aa8ff' : '#e0382d';
@@ -7684,10 +7711,10 @@ function pvSpawnMe() {
   var me = PV.me;
   if (PV.next) { PV.sel = PV.next; PV.next = null; }
   var S = PV.sel;
-  me.c = S.c; me.w = S.w; me.asp = S.asp; me.team = S.team;
+  me.c = S.c; me.w = S.w; me.s = S.s; me.m = S.m; me.asp = S.asp; me.team = S.team;
   pvBuildBody(me);
   resetPlayerState();
-  G.owned = { punos: 1, grapadora: 1 }; G.owned[S.w] = 1;
+  G.owned = { punos: 1 }; G.owned[S.m || 'punos'] = 1; G.owned[S.s || 'grapadora'] = 1; G.owned[S.w] = 1;
   initAmmo(); G.pool = PV_POOL;
   var p = pvSpawnPos(me.team), yaw = pvFaceYaw(me.team);
   P.x = p.x; P.z = p.z; P.yaw = yaw; P.yawT = yaw; P.pitch = 0; P.pitchT = 0;
@@ -7706,7 +7733,7 @@ function pvBuildSlots(humans) {
     for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
     for (var n = mine.length, k = 0; n < PV_TEAM; n++, k++) {
       var c = pool.length ? pool[k % pool.length] : AV_KEYS[(k + n) % AV_KEYS.length];
-      out.push({ key: 'a:' + t + n, ai: true, team: t, c: c, w: pick(PV_AI_WEAPONS), asp: 1 + Math.floor(Math.random() * 3), n: CHARS[c].name });
+      out.push({ key: 'a:' + t + n, ai: true, team: t, c: c, s: 'grapadora', m: 'punos', w: pick(PV_AI_WEAPONS), asp: 1 + Math.floor(Math.random() * 3), n: CHARS[c].name });
     }
   });
   return out;
@@ -7732,7 +7759,7 @@ function pvStartMatch(slots) {
   applyStats();
   slots.forEach(function (s) {
     var e = pvMakeEnt(s); PV.ents.push(e);
-    if (e.key === PV.myKey) { PV.me = e; PV.sel = { team: s.team, c: s.c, w: s.w, asp: (s.asp | 0) || 1 }; }
+    if (e.key === PV.myKey) { PV.me = e; PV.sel = { team: s.team, c: s.c, w: s.w, s: pvSlotOk(s.s, 'secundaria', 'grapadora'), m: pvSlotOk(s.m, 'cuerpo', 'punos'), asp: (s.asp | 0) || 1 }; }
     if (e.peer) PV.byPeer[e.peer] = e;
   });
   if (!PV.me) { pvpStop(); netMsg('No estabas en la lista de la partida.'); return; }
@@ -8046,6 +8073,7 @@ function pvpTick(dt) {
   pvAITick_wrap(dt);
   if (G.state !== 'playing') return;
   PV.ents.forEach(function (e) { pvInterp(e, dt); });
+  PV.ents.forEach(function (e) { if (e.kind !== 'me') pvAnimate(e, dt); });
   if (PV.online) {
     PV.stT -= dt;
     if (PV.stT <= 0) { PV.stT = 0.1; pvSendStates(); }
@@ -8058,6 +8086,22 @@ function pvpTick(dt) {
     if (PV.score.a === PV.score.b && !PV.ot) { PV.ot = true; PV.time = 60; toast('MUERTE SÚBITA · LA PRIMERA BAJA GANA'); pvSend({ t: 'ot' }); }
     else pvpEnd(PV.score.a > PV.score.b ? 'a' : (PV.score.b > PV.score.a ? 'b' : 'draw'));
   }
+}
+/* Animación de un combatiente (no el tuyo): camina con las piernas, rebota, se inclina al correr, gira suave y su foto mira a la cámara */
+function pvAnimate(e, dt) {
+  if (!e.av || !e.av.legs || dt <= 0) return;
+  var sp = Math.hypot(e.x - e.lx, e.z - e.lz) / dt; e.lx = e.x; e.lz = e.z;
+  e.spd += (Math.min(sp, 9) - e.spd) * Math.min(1, dt * 8);
+  var k = Math.min(1, e.spd / 4);
+  e.phase += dt * (3 + e.spd * 1.5);
+  var sw = Math.sin(e.phase) * 0.75 * k;
+  e.av.legs[0].rotation.x = sw; e.av.legs[1].rotation.x = -sw;
+  e.av.body.position.y = Math.abs(Math.sin(e.phase)) * 0.05 * k;
+  e.av.body.rotation.x = 0.09 * k;
+  var d = e.yaw - e.vy; d = Math.atan2(Math.sin(d), Math.cos(d)); e.vy += d * Math.min(1, dt * 12);
+  e.g.rotation.y = e.vy;
+  /* La foto de la cabeza siempre mira a la cámara (el avatar está girado media vuelta dentro del grupo) */
+  e.av.head.rotation.y = Math.atan2(camera.position.x - e.x, camera.position.z - e.z) - e.vy - Math.PI;
 }
 function pvAITick_wrap(dt) { if (pvAuth()) pvAITick(dt); }
 function pvSendStates() {
@@ -8152,13 +8196,13 @@ function pvJoinRoom(code) {
   }, function () { pvMsg('No se pudo entrar en la sala. ¿Está el servidor conectado?'); });
 }
 function pvPublish() {
-  if (PV.online && PV.room) PV.room.presence({ pv: 1, j: PV.joinT, n: loadName(), team: PV.sel.team, c: PV.sel.c, w: PV.sel.w, a: PV.sel.asp }).catch(function () {});
+  if (PV.online && PV.room) PV.room.presence({ pv: 1, j: PV.joinT, n: loadName(), team: PV.sel.team, c: PV.sel.c, w: PV.sel.w, s: PV.sel.s, m: PV.sel.m, a: PV.sel.asp }).catch(function () {});
 }
 function pvMsg(t) { $('pvMsg').textContent = t; }
 function pvHumansOnline() {
   return PV.peers.map(function (p) {
     var s = p.presence || {};
-    return { key: p.sameTab ? PV.myKey : 'p:' + p.peer, peer: p.peer, team: s.team === 'b' ? 'b' : 'a', c: String(s.c || 'bilal'), w: String(s.w || 'pizza'), asp: (s.a | 0) || 1, n: cleanName(s.n) || 'NINI' };
+    return { key: p.sameTab ? PV.myKey : 'p:' + p.peer, peer: p.peer, team: s.team === 'b' ? 'b' : 'a', c: String(s.c || 'bilal'), w: String(s.w || 'pizza'), s: pvSlotOk(s.s, 'secundaria', 'grapadora'), m: pvSlotOk(s.m, 'cuerpo', 'punos'), asp: (s.a | 0) || 1, n: cleanName(s.n) || 'NINI' };
   });
 }
 /* Anfitrión: reparte las plazas y lanza la partida a todos */
@@ -8170,17 +8214,25 @@ function pvHostStart() {
 function pvStartOffline() {
   if (PV.online) pvLeaveRoom();
   PV.myKey = 'p:me';
-  var slots = pvBuildSlots([{ key: PV.myKey, team: PV.sel.team, c: PV.sel.c, w: PV.sel.w, asp: PV.sel.asp, n: loadName() }]);
+  var slots = pvBuildSlots([{ key: PV.myKey, team: PV.sel.team, c: PV.sel.c, w: PV.sel.w, s: PV.sel.s, m: PV.sel.m, asp: PV.sel.asp, n: loadName() }]);
   pvStartMatch(slots);
 }
 /* ---- Lobby ---- */
 function pvCur() { return PV.loadMode === 'esc' ? PV.draft : PV.sel; }
+/* Cada casilla del arsenal (principal, secundaria, cuerpo a cuerpo) solo acepta armas de su categoría */
+function pvSlotOk(k, cat, def) { k = String(k || ''); return (WEAPONS[k] && k !== 'bao' && catOf(k) === cat) ? k : def; }
+function pvFillSlots() {
+  function opts(f) { return WORDER.concat(['punos', 'katana']).filter(function (k) { return k !== 'bao' && f(catOf(k)); }).map(function (k) { return '<option value="' + k + '">' + WEAPONS[k].name + '</option>'; }).join(''); }
+  $('pvWeapon').innerHTML = opts(function (c) { return c === 'principal' || c === 'cuerpo'; });
+  $('pvSecond').innerHTML = opts(function (c) { return c === 'secundaria'; });
+  $('pvMelee').innerHTML = opts(function (c) { return c === 'cuerpo'; });
+}
 function pvOpenLobby(mode) {
   PV.loadMode = mode;
   PV.draft = Object.assign({}, PV.sel);
   var esc = mode === 'esc';
   $('pvLobbyNet').hidden = esc; $('pvTeams').hidden = esc;
-  $('pvWeapon').innerHTML = WORDER.filter(function (k) { return k !== 'bao' && WEAPONS[k].type !== 'melee'; }).map(function (k) { return '<option value="' + k + '">' + WEAPONS[k].name + '</option>'; }).join('');
+  pvFillSlots();
   if (!$('pvChars').children.length) AV_KEYS.forEach(function (c) {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'pvChar'; b.dataset.c = c;
     var im = document.createElement('img'); im.src = CHARS[c].img; im.alt = CHARS[c].name; b.appendChild(im);
@@ -8197,7 +8249,7 @@ function pvOpenLobby(mode) {
 function pvRenderLobby() {
   if ($('ovLoad').hidden) return;
   var cur = pvCur(), esc = PV.loadMode === 'esc';
-  $('pvWeapon').value = cur.w;
+  $('pvWeapon').value = cur.w; $('pvSecond').value = cur.s || 'grapadora'; $('pvMelee').value = cur.m || 'punos';
   Array.prototype.forEach.call($('pvChars').children, function (b) { var on = b.dataset.c === cur.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   Array.prototype.forEach.call($('pvAsp').children, function (b) { b.classList.toggle('on', (b.dataset.a | 0) === cur.asp); });
   var rows = { a: [], b: [] };
@@ -8222,13 +8274,13 @@ function pvRenderLobby() {
   $('btnPvpGo').disabled = !esc && PV.online && !PV.host;
 }
 function pvShowWeapon() {
-  var cur = pvCur(), W = WEAPONS[cur.w]; if (!W) return;
+  var cur = pvCur(), fk = cur[PV.focus || 'w'] || cur.w, W = WEAPONS[fk]; if (!W) return;
   $('pvGunName').textContent = W.name.toUpperCase();
-  var rs = rarityOf(cur.w);
+  var rs = rarityOf(fk);
   $('pvGunRar').textContent = rs.label + (W.type === 'explosive' ? ' · DAÑO EN ÁREA' : '');
   $('pvGunRar').style.color = rs.css;
   $('pvGunDesc').textContent = W.desc || '';
-  pvPrevShow(cur.w, cur.asp);
+  pvPrevShow(fk, cur.asp);
 }
 function pvSetMine(patch) {
   var cur = pvCur();
@@ -8738,7 +8790,9 @@ $('pvCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $(
 $('pvToA').addEventListener('click', function () { pvSetMine({ team: 'a' }); });
 $('pvToB').addEventListener('click', function () { pvSetMine({ team: 'b' }); });
 $('pvChars').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('.pvChar') : null; if (b) pvSetMine({ c: b.dataset.c }); });
-$('pvWeapon').addEventListener('change', function (e) { pvSetMine({ w: e.target.value }); });
+$('pvWeapon').addEventListener('change', function (e) { PV.focus = 'w'; pvSetMine({ w: e.target.value }); });
+$('pvSecond').addEventListener('change', function (e) { PV.focus = 's'; pvSetMine({ s: e.target.value }); });
+$('pvMelee').addEventListener('change', function (e) { PV.focus = 'm'; pvSetMine({ m: e.target.value }); });
 $('pvAsp').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-a]') : null; if (b) pvSetMine({ asp: b.dataset.a | 0 }); });
 $('btnPvpGo').addEventListener('click', pvGo);
 $('btnPvpBack').addEventListener('click', pvBack);
