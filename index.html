@@ -7558,7 +7558,7 @@ function pvpPunch(cx, cz, fx, fz, w) {
 function pvpFireProj(w) {
   if (!PV.me) return;
   var targets = occluders.slice(); pvpTargets(targets);
-  var n = w.type === 'pellets' ? w.pellets : 1, sp = w.spread || 0.02, per = PV_HIT / Math.sqrt(n);
+  var n = w.type === 'pellets' ? w.pellets : 1, sp = w.spread || 0.02, per = PV_HIT / n;
   curMuzzle.getWorldPosition(tmpV);
   var from = tmpV.clone();
   for (var q = 0; q < n; q++) {
