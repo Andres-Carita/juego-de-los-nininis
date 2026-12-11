@@ -1,6 +1,8 @@
 # Operación Nini en Cloudflare: un Worker sirve el juego, la clasificación y las salas online.
 # Despliegue: npx wrangler login  y luego  npx wrangler deploy
 name = "operacion-nini"
+# Cuenta de Cloudflare del juego (juegoninidam1@): así nunca se publica en otra cuenta aunque cambie el login
+account_id = "13042b8ecddfcb498a41898e79d034b5"
 main = "online/worker.js"
 compatibility_date = "2026-01-01"
 
